@@ -86,8 +86,22 @@ function translateStorageError(error) {
   return error?.message || 'Não foi possível enviar a imagem.';
 }
 
+const MIGRATION_HINT = 'Este recurso precisa da migração 20261210000000_hibook_v2.sql aplicada no Supabase.';
+const V2_COLUMNS = ['reading_status', 'started_at', 'finished_at', 'is_favorite', 'review'];
+
+// A coluna nova ainda não existe no banco (migração v2 não aplicada).
+function isMissingV2Column(error) {
+  const text = `${error?.message ?? ''}`.toLowerCase();
+  return (error?.code === '42703' || error?.code === 'PGRST204' || text.includes('column')) &&
+    V2_COLUMNS.some((column) => text.includes(column));
+}
+
 // Erros do banco para as tabelas de livros.
 function translateBookError(error) {
+  if (isMissingV2Column(error)) {
+    return MIGRATION_HINT;
+  }
+
   return translateDbError(error, {
     rule: 'Algum dado não atende às regras do banco (título, nota ou páginas inválidos).',
     notFound: 'Livro não encontrado ou sem permissão para alterá-lo.'
@@ -190,6 +204,10 @@ async function syncBookLists(bookId, listIds) {
 
 // Atualiza campos de um livro e devolve a linha atualizada.
 async function updateFields(bookId, fields) {
+  if (!bookId) {
+    throw new Error('Livro inválido.');
+  }
+
   const { data, error } = await supabase
     .from('books')
     .update(fields)
@@ -271,12 +289,50 @@ async function findDuplicates({ title, isbn_10, isbn_13, publisher, published_ye
 }
 
 // ============================================================
+// Situação de leitura
+// ============================================================
+export const READING_STATUSES = ['want', 'reading', 'read', 'abandoned'];
+
+function todayIso() {
+  const now = new Date();
+  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 10);
+}
+
+function cleanDate(value, name) {
+  const text = String(value ?? '').trim();
+
+  if (!text) {
+    return null;
+  }
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || Number.isNaN(Date.parse(text))) {
+    throw new Error(`${name} inválida.`);
+  }
+
+  return text;
+}
+
+// ============================================================
 // Serviço
 // ============================================================
 export const bookService = {
   cleanMetadata,
   findDuplicates,
   validateCover,
+
+  // Quantidade de livros em cada lista: Map(listId -> número).
+  async getListCounts() {
+    const { data, error } = await supabase.from('book_lists').select('list_id');
+
+    if (error) {
+      throw error;
+    }
+
+    const counts = new Map();
+    (data ?? []).forEach((row) => counts.set(row.list_id, (counts.get(row.list_id) ?? 0) + 1));
+    return counts;
+  },
 
   // Busca os livros do usuário (mais recentes primeiro).
   // Com listId, traz só os livros daquela lista.
@@ -321,7 +377,27 @@ export const bookService = {
 
   // Cadastra um livro em 3 passos: envia a capa, salva o livro e vincula à lista.
   // Se um passo falhar, desfaz os anteriores para não deixar sobras.
-  async createBook({ title, description, pagesCount, coverFile, listId, metadata = null }) {
+  // listIds: várias listas (listId continua aceito por compatibilidade).
+  // readingStatus / isFavorite: opcionais; se a migração v2 não foi aplicada, o livro é salvo sem eles.
+  async createBook({ title, description, pagesCount, coverFile, listId = null, listIds = null, metadata = null, readingStatus = null, isFavorite = false }) {
+    const targetLists = [...new Set((listIds ?? (listId ? [listId] : [])).filter(Boolean))];
+    const extra = {};
+
+    if (readingStatus) {
+      if (!READING_STATUSES.includes(readingStatus)) {
+        throw new Error('Situação de leitura inválida.');
+      }
+
+      extra.reading_status = readingStatus;
+      const today = todayIso();
+      if (readingStatus === 'reading') extra.started_at = today;
+      if (readingStatus === 'read') extra.finished_at = today;
+    }
+
+    if (isFavorite) {
+      extra.is_favorite = true;
+    }
+
     const { cleanTitle, cleanDescription, totalPages } = validateBookData({ title, description, pagesCount });
 
     const coverError = validateCover(coverFile);
@@ -334,29 +410,37 @@ export const bookService = {
 
     const cover = await uploadCover(user.id, coverFile);
 
-    const { data: book, error: bookError } = await supabase
+    const baseRow = {
+      user_id: user.id,
+      title: cleanTitle,
+      description: cleanDescription,
+      pages_count: totalPages,
+      cover_path: cover.path,
+      cover_url: cover.url,
+      ...(metadata ? cleanMetadata(metadata) : {})
+    };
+
+    let { data: book, error: bookError } = await supabase
       .from('books')
-      .insert({
-        user_id: user.id,
-        title: cleanTitle,
-        description: cleanDescription,
-        pages_count: totalPages,
-        cover_path: cover.path,
-        cover_url: cover.url,
-        ...(metadata ? cleanMetadata(metadata) : {})
-      })
+      .insert({ ...baseRow, ...extra })
       .select()
       .single();
+
+    // Banco sem a migração v2: salva o livro sem situação/favorito em vez de falhar.
+    if (bookError && Object.keys(extra).length > 0 && isMissingV2Column(bookError)) {
+      console.warn(MIGRATION_HINT);
+      ({ data: book, error: bookError } = await supabase.from('books').insert(baseRow).select().single());
+    }
 
     if (bookError) {
       await removeCover(cover.path);
       throw new Error(translateBookError(bookError));
     }
 
-    if (listId) {
+    if (targetLists.length > 0) {
       const { error: linkError } = await supabase
         .from('book_lists')
-        .insert({ book_id: book.id, list_id: listId });
+        .insert(targetLists.map((id) => ({ book_id: book.id, list_id: id })));
 
       if (linkError) {
         // Desfaz tudo: o livro não pode ficar sem a lista que o usuário escolheu.
@@ -370,7 +454,10 @@ export const bookService = {
   },
 
   // Atualiza os dados do livro, troca a capa (se enviada) e ajusta as listas.
-  async updateBook({ book, title, description, pagesCount, coverFile, listIds = [] }) {
+  // metadata (opcional): autor, editora, ano, idioma, ISBN e categorias.
+  async updateBook({ book, title, description, pagesCount, coverFile, listIds = [], metadata = null }) {
+    const cleanExtra = metadata ? cleanMetadata({ ...metadata, source: book.source, source_id: book.source_id }) : null;
+
     const { cleanTitle, cleanDescription, totalPages } = validateBookData({ title, description, pagesCount });
 
     if (coverFile) {
@@ -394,7 +481,8 @@ export const bookService = {
     const fields = {
       title: cleanTitle,
       description: cleanDescription,
-      pages_count: totalPages
+      pages_count: totalPages,
+      ...(cleanExtra ?? {})
     };
 
     // O banco não aceita página atual maior que o total: se o total diminuiu, ajusta.
@@ -438,6 +526,43 @@ export const bookService = {
     }
 
     return updatedBook;
+  },
+
+  // Situação de leitura: 'want' | 'reading' | 'read' | 'abandoned' | null (automática).
+  // As datas são opcionais (texto AAAA-MM-DD ou vazio). Ao marcar Lendo/Lido sem data, usa hoje.
+  async setReadingState(book, { status, startedAt, finishedAt }) {
+    if (status !== null && !READING_STATUSES.includes(status)) {
+      throw new Error('Situação de leitura inválida.');
+    }
+
+    const started = cleanDate(startedAt, 'Data de início');
+    const finished = cleanDate(finishedAt, 'Data de término');
+
+    if (started && finished && finished < started) {
+      throw new Error('A data de término não pode ser anterior à de início.');
+    }
+
+    const fields = { reading_status: status, started_at: started, finished_at: finished };
+
+    if (status === 'reading' && !fields.started_at) fields.started_at = todayIso();
+    if (status === 'read' && !fields.finished_at) fields.finished_at = todayIso();
+
+    return updateFields(book.id, fields);
+  },
+
+  async setFavorite(bookId, isFavorite) {
+    return updateFields(bookId, { is_favorite: Boolean(isFavorite) });
+  },
+
+  // Resenha pessoal (texto livre, até 5000 caracteres). Vazio remove.
+  async setReview(bookId, text) {
+    const clean = String(text ?? '').trim();
+
+    if (clean.length > 5000) {
+      throw new Error('A resenha pode ter no máximo 5000 caracteres.');
+    }
+
+    return updateFields(bookId, { review: clean || null });
   },
 
   // Avaliação de 0 a 5 (null = remove a avaliação).

@@ -1,3 +1,20 @@
+/* Fontes hospedadas no próprio site (a CSP só aceita fontes de 'self'). Licença OFL em /fonts. */
+@font-face {
+  font-family: "Outfit";
+  src: url("../fonts/outfit-latin-wght.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Inter";
+  src: url("../fonts/inter-latin-wght.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 * {
   margin: 0;
   padding: 0;
@@ -5,7 +22,8 @@
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
   background-color: var(--bg-primary);
   color: var(--text-primary);
   line-height: 1.5;
@@ -52,7 +70,7 @@ html {
 
 /* Foco visível para teclado em qualquer controle (inputs têm o próprio destaque) */
 :where(a, button, [role="button"], [role="radio"], [tabindex]):focus-visible {
-  outline: 2px solid var(--accent-color);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 

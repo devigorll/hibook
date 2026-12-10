@@ -1,0 +1,13 @@
+{
+  "name": "Hibook",
+  "short_name": "Hibook",
+  "description": "Sua biblioteca pessoal, organizada do seu jeito.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0E0E10",
+  "theme_color": "#0E0E10",
+  "icons": [
+    { "src": "/img/favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/img/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

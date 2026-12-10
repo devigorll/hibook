@@ -1,79 +1,97 @@
 /* ==========================================================
-   TOKENS DE DESIGN
+   TOKENS DE DESIGN — identidade Hibook (v2)
    Tema escuro = padrão (:root). Tema claro = [data-theme="light"].
-   O atributo data-theme é definido em <html> pelo script do index.html
-   e pelo js/services/theme_service.js.
+   Cor de destaque = [data-accent="..."] em <html> (azul é o padrão).
+   O tema e o destaque são aplicados por js/theme_boot.js antes do primeiro desenho
+   e trocados depois por js/services/theme_service.js.
    Para ajustar uma cor, altere SOMENTE este arquivo.
 
    BREAKPOINTS do projeto (media queries não aceitam variáveis; use estes valores):
-     480px   celular pequeno (galeria compacta, botões em largura total)
-     768px   celular e tablet em pé (menu vira gaveta, janelas viram tela cheia)
-     900px   composição em duas colunas da tela de login
-     1440px  telas grandes (galeria com colunas mais largas)
+     480px   celular pequeno
+     768px   celular e tablet em pé (menu vira gaveta + barra inferior)
+     1024px  tablet deitado / notebook pequeno
+     1440px  telas grandes
    Telas de toque (pointer: coarse) ganham alvos de pelo menos --touch-target.
 ========================================================== */
 
 :root {
-  color-scheme: dark; /* barras de rolagem e campos nativos acompanham o tema */
+  color-scheme: dark;
 
-  /* Fundos */
-  --bg-primary: #0a0a0c;     /* fundo da página */
-  --bg-secondary: #121216;
-  --card-bg: #18181d;        /* cartões, formulários, modais */
-  --bg-sidebar: #101014;     /* menu lateral */
-  --bg-inset: #0a0a0c;       /* campos de entrada, trilhas de barra, áreas rebaixadas */
+  /* Tipografia */
+  --font-display: "Outfit", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  /* Fundos (quase preto, neutros) */
+  --bg-primary: #0e0e10;
+  --bg-secondary: #141417;
+  --card-bg: #17171a;
+  --bg-sidebar: #121214;
+  --bg-inset: #0b0b0d;
+  --bg-elevated: #1f1f23;
 
   /* Textos */
-  --text-strong: #f4f4f5;    /* títulos e itens em destaque */
+  --text-strong: #f4f4f5;
   --text-primary: #e4e4e7;
-  --text-secondary: #a1a1aa;
-  --text-muted: #71717a;
+  --text-secondary: #a1a1a9;
+  --text-muted: #7d7d86;
 
-  /* Destaque (accent) */
-  --accent-color: #f4f4f5;
+  /* Bordas e superfícies */
+  --border-color: #26262b;
+  --border-input: #33333a;
+  --sidebar-border: #222226;
+  --surface-hover: #1f1f23;
+  --surface-active: #26262b;
+
+  /* Destaque: os valores vêm do bloco [data-accent] abaixo */
+  --accent: var(--accent-dark);
+  --accent-text: var(--accent-dark);   /* destaque usado como cor de texto */
+  --on-accent: #111113;                /* texto sobre o destaque */
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --accent-line: color-mix(in srgb, var(--accent) 45%, transparent);
+
+  /* Compatibilidade com as regras antigas */
+  --accent-color: var(--text-strong);
   --accent-hover: #ffffff;
-
-  /* Botão primário */
-  --btn-primary-bg: #f4f4f5;
-  --btn-primary-text: #0a0a0c;
-  --btn-primary-hover: #ffffff;
-
-  /* Bordas, divisores e superfícies interativas */
-  --border-color: #27272a;   /* divisores e bordas de cartões */
-  --border-input: #27272a;   /* bordas de campos e botões de contorno */
-  --sidebar-border: #27272a;
-  --surface-hover: #27272a;  /* hover de itens e botões */
-  --surface-active: #27272a; /* item selecionado no menu */
-  --focus-ring: rgba(244, 244, 245, 0.14);
+  --btn-primary-bg: var(--accent);
+  --btn-primary-text: var(--on-accent);
+  --btn-primary-hover: color-mix(in srgb, var(--accent) 86%, #ffffff);
+  --focus-ring: color-mix(in srgb, var(--accent) 45%, transparent);
 
   /* Estados e feedback */
-  --success-text: #34d399;
-  --danger-text: #f87171;
-  --danger-bg: #dc2626;
-  --danger-bg-hover: #b91c1c;
+  --success-text: #7cc49c;
+  --danger-text: #f08a80;
+  --danger-bg: #c2453b;
+  --danger-bg-hover: #a83a31;
   --danger-on: #ffffff;
-  --danger-border: rgba(248, 113, 113, 0.4);
-  --danger-soft: rgba(248, 113, 113, 0.12);
+  --danger-border: rgba(240, 138, 128, 0.4);
+  --danger-soft: rgba(240, 138, 128, 0.12);
+
+  /* Situação de leitura */
+  --status-reading: #8fa8e6;
+  --status-read: #7cc49c;
+  --status-want: #a1a1a9;
+  --status-abandoned: #c98f7f;
 
   /* Avaliação e progresso */
-  --star-color: #fbbf24;
-  --progress-from: #71717a;
-  --progress-to: #f4f4f5;
-  --progress-done-from: #34d399;
-  --progress-done-to: #6ee7b7;
+  --star-color: #e4c06e;
+  --progress-from: var(--accent);
+  --progress-to: var(--accent);
+  --progress-done-from: #7cc49c;
+  --progress-done-to: #7cc49c;
 
   /* Sombras e camadas */
-  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.5);
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.7);
-  --shadow-sidebar: 12px 0 30px rgba(0, 0, 0, 0.2);
-  --backdrop: rgba(0, 0, 0, 0.65); /* fundo atrás dos modais */
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.6);
+  --shadow-sidebar: 12px 0 30px rgba(0, 0, 0, 0.35);
+  --backdrop: rgba(0, 0, 0, 0.65);
 
-  /* Sobre imagens (iguais nos dois temas: ficam sobre a capa do livro) */
+  /* Sobre imagens */
   --image-scrim: rgba(0, 0, 0, 0.5);
   --image-bar-track: rgba(0, 0, 0, 0.55);
-  --image-bar-fill: #ffffff;
+  --image-bar-fill: var(--accent);
 
-  /* Escala de espaçamento e de tipografia (nas regras novas; as antigas migram aos poucos) */
+  /* Escalas */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -86,63 +104,80 @@
   --fs-md: 1rem;
   --fs-lg: 1.25rem;
   --fs-xl: 1.5rem;
-  --fs-2xl: clamp(1.5rem, 1.1rem + 1.6vw, 2rem);
-  --touch-target: 44px; /* tamanho mínimo de botões e controles em telas de toque */
+  --fs-2xl: clamp(1.6rem, 1.2rem + 1.4vw, 2.2rem);
+  --touch-target: 44px;
 
-  /* Arredondamento e transições (não mudam com o tema) */
   --radius-sm: 8px;
-  --radius-md: 16px;
-  --radius-lg: 24px;
-  --transition: all 0.25s ease-in-out;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --transition: all 0.2s ease;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Destaque padrão (azul) */
+  --accent-dark: #7b9be0;
+  --accent-light: #4f6fb8;
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
 
-  /* Fundos: branco e cinzas suaves, com os cartões "acima" da página */
-  --bg-primary: #f6f6f7;
-  --bg-secondary: #ececee;
+  --bg-primary: #ffffff;
+  --bg-secondary: #f6f6f7;
   --card-bg: #ffffff;
-  --bg-sidebar: #ffffff;
-  --bg-inset: #f1f1f3;
+  --bg-sidebar: #fafafa;
+  --bg-inset: #f4f4f5;
+  --bg-elevated: #ffffff;
 
-  /* Textos (contraste verificado, veja a documentação da entrega) */
-  --text-strong: #09090b;
+  --text-strong: #0e0e10;
   --text-primary: #18181b;
   --text-secondary: #52525b;
-  --text-muted: #62626b;
+  --text-muted: #6b6b73;
 
-  /* Destaque: o branco do tema escuro vira grafite, mantendo o estilo monocromático */
-  --accent-color: #18181b;
+  --border-color: #e6e6e9;
+  --border-input: #b4b4bc;
+  --sidebar-border: #ececef;
+  --surface-hover: #f2f2f4;
+  --surface-active: #ececef;
+
+  --accent: var(--accent-light);
+  --accent-text: var(--accent-light);
+  --on-accent: #ffffff;
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --btn-primary-hover: color-mix(in srgb, var(--accent) 86%, #000000);
+  --accent-color: var(--text-strong);
   --accent-hover: #000000;
 
-  --btn-primary-bg: #18181b;
-  --btn-primary-text: #fafafa;
-  --btn-primary-hover: #3f3f46;
+  --success-text: #2f7a50;
+  --danger-text: #b3392f;
+  --danger-border: rgba(179, 57, 47, 0.35);
+  --danger-soft: rgba(179, 57, 47, 0.08);
 
-  --border-color: #e4e4e7;
-  --border-input: #8f8f99;   /* contraste mínimo de 3:1 para campos e controles */
-  --sidebar-border: #e4e4e7;
-  --surface-hover: #f0f0f2;
-  --surface-active: #e8e8eb;
-  --focus-ring: rgba(24, 24, 27, 0.14);
+  --status-reading: #4560b0;
+  --status-read: #2f7a50;
+  --status-want: #5e5e66;
+  --status-abandoned: #9a5a48;
 
-  --success-text: #166534;
-  --danger-text: #b91c1c;
-  --danger-bg: #dc2626;
-  --danger-bg-hover: #b91c1c;
-  --danger-on: #ffffff;
-  --danger-border: rgba(185, 28, 28, 0.35);
-  --danger-soft: rgba(185, 28, 28, 0.08);
+  --star-color: #b88a1e;
+  --progress-done-from: #2f7a50;
+  --progress-done-to: #2f7a50;
 
-  --star-color: #d97706;
-  --progress-from: #a1a1aa;
-  --progress-to: #18181b;
-  --progress-done-from: #34d399;
-  --progress-done-to: #059669;
-
-  --shadow-sm: 0 1px 3px rgba(24, 24, 27, 0.08), 0 1px 2px rgba(24, 24, 27, 0.06);
-  --shadow-md: 0 10px 30px rgba(24, 24, 27, 0.14), 0 2px 6px rgba(24, 24, 27, 0.08);
-  --shadow-sidebar: 12px 0 30px rgba(24, 24, 27, 0.12);
-  --backdrop: rgba(24, 24, 27, 0.45);
+  --shadow-sm: 0 1px 3px rgba(14, 14, 16, 0.08), 0 1px 2px rgba(14, 14, 16, 0.05);
+  --shadow-md: 0 10px 30px rgba(14, 14, 16, 0.12), 0 2px 6px rgba(14, 14, 16, 0.06);
+  --shadow-lg: 0 18px 48px rgba(14, 14, 16, 0.16);
+  --shadow-sidebar: 12px 0 30px rgba(14, 14, 16, 0.1);
+  --backdrop: rgba(14, 14, 16, 0.45);
 }
+
+/* ==========================================================
+   CORES DE DESTAQUE (pastéis fortes)
+   dark = usada no tema escuro; light = versão mais profunda, legível sobre branco.
+   A lista de opções da tela Aparência está em js/services/theme_service.js.
+========================================================== */
+:root[data-accent="blue"]   { --accent-dark: #7b9be0; --accent-light: #4f6fb8; }
+:root[data-accent="red"]    { --accent-dark: #e07f76; --accent-light: #b4544b; }
+:root[data-accent="green"]  { --accent-dark: #76b593; --accent-light: #3c7f5b; }
+:root[data-accent="yellow"] { --accent-dark: #ddba66; --accent-light: #8f6d18; }
+:root[data-accent="purple"] { --accent-dark: #a592db; --accent-light: #6d58ad; }
+:root[data-accent="pink"]   { --accent-dark: #db8aae; --accent-light: #a44f76; }
+:root[data-accent="orange"] { --accent-dark: #e39a6a; --accent-light: #a95e2b; }
+:root[data-accent="cyan"]   { --accent-dark: #68b4bd; --accent-light: #2c7a83; }

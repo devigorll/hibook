@@ -7,13 +7,16 @@ document.addEventListener('DOMContentLoaded', async () => {
   const sidebarListsContainer = document.getElementById('sidebar-lists');
   const sidebarFooter = document.getElementById('sidebar-footer');
   const logoutBtn = document.getElementById('logout-btn');
+  const bottomNav = document.getElementById('bottom-nav');
+  const newListBtn = document.getElementById('new-list-btn');
 
   if (!sidebar || !mainContent || !contentArea || !pageTitle || !sidebarListsContainer) {
-    console.error('Erro ao iniciar o HiBook: verifique os IDs do HTML.');
+    console.error('Erro ao iniciar o Hibook: verifique os IDs do HTML.');
     return;
   }
 
   const mobileQuery = window.matchMedia('(max-width: 768px)');
+  const SIDEBAR_KEY = 'hibook-sidebar-collapsed';
 
   // Módulos (preenchidos depois, quando carregarem).
   let listService = null;
@@ -23,8 +26,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   let authView = null;
   let modalView = null;
   let galleryView = null;
+  let libraryView = null;
   let bookDetailsView = null;
   let noteService = null;
+  let showToast = null;
+  let renderSidebarLists = null;
   let modulesReady = false;
 
   let currentUser = null;
@@ -34,9 +40,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   let recoveryExpected = false;  // a URL indica que a página foi aberta por um link de recuperação
   let pendingLinkError = null;   // link inválido/expirado, mostrado na tela de login
   let lastUserId;                // último usuário tratado (evita redesenhar a tela sem necessidade)
-  let listsCache = [];       // listas do usuário, já carregadas
-  let selectedListId = null; // lista aberta no momento (null = nenhuma)
+  let listsCache = [];           // listas do usuário, já carregadas
+  let listCounts = new Map();    // quantidade de livros por lista
+  let booksCache = null;         // todos os livros (para "Na sua estante" e contagens)
+  let selectedListId = null;     // lista aberta no momento (null = nenhuma)
   let lastView = { type: 'gallery' }; // para onde voltar após editar um livro
+  let sidebarListsApi = null;
 
   // Cada tela nova recebe um número. Se o usuário trocar de tela enquanto
   // algo ainda carrega, o resultado antigo é descartado em vez de desenhar por cima.
@@ -65,6 +74,25 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  // A biblioteca de ícones carrega com "defer": quando chegar, desenha os ícones já na página.
+  window.addEventListener('load', refreshIcons);
+
+  function readCollapsed() {
+    try {
+      return localStorage.getItem(SIDEBAR_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function saveCollapsed(value) {
+    try {
+      localStorage.setItem(SIDEBAR_KEY, value ? '1' : '0');
+    } catch {
+      // preferência visual: sem localStorage, apenas não é lembrada
+    }
+  }
+
   function updateSidebarState() {
     if (mobileQuery.matches) {
       sidebar.classList.remove('collapsed');
@@ -73,8 +101,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       const isOpen = sidebar.classList.contains('mobile-open');
 
       toggleSidebarBtn?.setAttribute('aria-expanded', String(isOpen));
-
-      // Com o menu aberto no celular, a página de trás não rola
       document.body.classList.toggle('sidebar-open', isOpen);
     } else {
       sidebar.classList.remove('mobile-open');
@@ -94,11 +120,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  function openMobileMenu({ focusLists = false } = {}) {
+    if (!mobileQuery.matches) return;
+    sidebar.classList.add('mobile-open');
+    updateSidebarState();
+
+    if (focusLists) {
+      sidebarListsContainer.scrollIntoView({ block: 'start' });
+      sidebarListsContainer.querySelector('.list-link')?.focus();
+    }
+  }
+
   toggleSidebarBtn?.addEventListener('click', () => {
     if (mobileQuery.matches) {
       sidebar.classList.toggle('mobile-open');
     } else {
       sidebar.classList.toggle('collapsed');
+      saveCollapsed(sidebar.classList.contains('collapsed'));
     }
 
     updateSidebarState();
@@ -124,47 +162,38 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   mobileQuery.addEventListener('change', () => {
     sidebar.classList.remove('mobile-open');
-    sidebar.classList.remove('collapsed');
+    sidebar.classList.toggle('collapsed', !mobileQuery.matches && readCollapsed());
     updateSidebarState();
   });
 
-  // Remove o destaque de todos os itens (menu principal e listas).
-  // Se receber um item, destaca esse item.
-  function setActiveMenu(menuItem) {
-    sidebar
-      .querySelectorAll('.sidebar-menu .menu-item, .sidebar-lists-container .menu-item')
-      .forEach((item) => {
-        item.classList.remove('active');
-        item.removeAttribute('aria-current');
-      });
-
-    if (menuItem) {
-      menuItem.classList.add('active');
-      menuItem.setAttribute('aria-current', 'page');
-    }
+  if (!mobileQuery.matches && readCollapsed()) {
+    sidebar.classList.add('collapsed');
   }
 
-  // Destaca na sidebar a lista que está aberta.
-  function markActiveList() {
-    if (!selectedListId) {
-      return;
-    }
+  // Destaca o item de navegação da tela atual (menu lateral e barra inferior).
+  function setActiveNav(viewName) {
+    document.querySelectorAll('[data-view]').forEach((item) => {
+      const active = item.dataset.view === viewName && item.matches('.menu-item, .bottom-nav-item');
+      item.classList.toggle('active', active);
 
-    const item = sidebarListsContainer.querySelector(
-      `.list-menu-item[data-list-id="${selectedListId}"]`
-    );
+      if (active) {
+        item.setAttribute('aria-current', 'page');
+      } else {
+        item.removeAttribute('aria-current');
+      }
+    });
+  }
 
-    if (item) {
-      item.classList.add('active');
-      item.setAttribute('aria-current', 'page');
-    }
+  function setTitle(text) {
+    pageTitle.textContent = text;
+    document.title = text ? `${text} · Hibook` : 'Hibook — Sua biblioteca pessoal';
   }
 
   // Mensagem simples na área principal (carregando, erro etc.).
   function showMessage(icon, title, text) {
     contentArea.innerHTML = `
       <div class="empty-state">
-        <i data-lucide="${icon}"></i>
+        <span class="empty-mark" aria-hidden="true"><i data-lucide="${icon}"></i></span>
         <h3></h3>
         <p></p>
       </div>
@@ -176,8 +205,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     refreshIcons();
   }
 
-  // Aviso curto no topo da área principal (sucesso ou erro de uma ação).
+  // Aviso do resultado de uma ação (toast). Sem o módulo, cai num parágrafo no topo da página.
   function showNotice(text, tone = 'error') {
+    if (showToast) {
+      showToast(text, tone);
+      return;
+    }
+
     let noticeElement = contentArea.querySelector('#notice');
 
     if (!noticeElement) {
@@ -200,31 +234,34 @@ document.addEventListener('DOMContentLoaded', async () => {
     showNotice(`Não foi possível abrir ${what}. Veja o console (F12).`);
   }
 
-  function appendSidebarItem(text, icon = 'folder') {
+  function setSidebarMessage(text, icon = 'folder') {
     const li = document.createElement('li');
-    li.className = 'menu-item menu-item-empty';
+    li.className = 'list-empty';
 
     const i = document.createElement('i');
     i.setAttribute('data-lucide', icon);
     i.setAttribute('aria-hidden', 'true');
 
     const span = document.createElement('span');
-    span.className = 'menu-text';
     span.textContent = text;
 
     li.append(i, span);
-    sidebarListsContainer.appendChild(li);
-  }
-
-  function setSidebarMessage(text, icon) {
-    sidebarListsContainer.replaceChildren();
-    appendSidebarItem(text, icon);
+    sidebarListsContainer.replaceChildren(li);
     refreshIcons();
   }
 
   // ============================================================
-  // PARTE 2: LISTAS (sidebar, renomear, excluir)
+  // PARTE 2: LISTAS (barra lateral, criar, renomear, excluir, reordenar)
   // ============================================================
+  async function loadListCounts() {
+    try {
+      listCounts = await bookService.getListCounts();
+    } catch (error) {
+      console.warn('Não foi possível contar os livros das listas:', error);
+      listCounts = new Map();
+    }
+  }
+
   async function loadSidebarLists() {
     if (!listService) {
       setSidebarMessage('Erro ao carregar listas', 'alert-circle');
@@ -232,42 +269,102 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     try {
-      listsCache = await listService.getLists();
-
-      sidebarListsContainer.replaceChildren();
-
-      if (listsCache.length === 0) {
-        appendSidebarItem('Sem listas');
-        refreshIcons();
-        return;
-      }
-
-      listsCache.forEach((list) => {
-        const li = document.createElement('li');
-        li.className = 'menu-item list-menu-item';
-        li.dataset.listId = list.id;
-        li.tabIndex = 0;
-        li.setAttribute('role', 'button');
-
-        const icon = document.createElement('i');
-        icon.setAttribute('data-lucide', 'folder');
-        icon.setAttribute('aria-hidden', 'true');
-
-        const span = document.createElement('span');
-        span.className = 'menu-text';
-        span.textContent = list.name;
-        span.title = list.name;
-
-        li.append(icon, span);
-        sidebarListsContainer.appendChild(li);
-      });
-
-      refreshIcons();
-      markActiveList();
+      const [lists] = await Promise.all([listService.getLists(), loadListCounts()]);
+      listsCache = lists;
+      drawSidebarLists();
     } catch (error) {
       console.error('Erro ao carregar listas:', error);
       setSidebarMessage(getErrorMessage(error), 'alert-circle');
     }
+  }
+
+  function drawSidebarLists() {
+    if (listsCache.length === 0) {
+      sidebarListsContainer.replaceChildren();
+      const li = document.createElement('li');
+      li.className = 'list-empty';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'link-btn';
+      button.textContent = 'Criar sua primeira lista';
+      button.addEventListener('click', () => createList());
+      li.appendChild(button);
+      sidebarListsContainer.appendChild(li);
+      sidebarListsApi = null;
+      return;
+    }
+
+    if (!renderSidebarLists) {
+      setSidebarMessage('Erro ao carregar listas', 'alert-circle');
+      return;
+    }
+
+    sidebarListsApi = renderSidebarLists(sidebarListsContainer, {
+      lists: listsCache,
+      counts: listCounts,
+      activeId: selectedListId,
+      canReorder: Boolean(listService?.supportsReorder),
+      loadBooks: (listId) => bookService.getBooks({ listId }),
+      onOpenList: (listId) => {
+        if (!canNavigate()) return;
+        closeMobileMenu();
+        showList(listId);
+      },
+      onOpenBook: (book) => {
+        closeMobileMenu();
+        openBookDetails(book);
+      },
+      onReorder: async (orderedIds) => {
+        try {
+          await listService.reorderLists(orderedIds);
+          const byId = new Map(listsCache.map((list) => [list.id, list]));
+          listsCache = orderedIds.map((id) => byId.get(id)).filter(Boolean);
+        } catch (error) {
+          console.error('Erro ao reordenar listas:', error);
+          showNotice(getErrorMessage(error));
+          throw error;
+        }
+      },
+      onReorderUnavailable: () =>
+        showNotice('Para reordenar as listas, aplique a migração 20261210000000_hibook_v2.sql no Supabase.', 'info'),
+      refreshIcons
+    });
+  }
+
+  async function createList() {
+    if (!modalView || !listService || !formView) {
+      noticeUnavailable('a criação de lista');
+      return;
+    }
+
+    closeMobileMenu();
+
+    const nextPosition = listsCache.length;
+    let createdList = null;
+
+    const saved = await modalView.editText({
+      title: 'Nova lista',
+      label: 'Nome da lista',
+      initialValue: '',
+      placeholder: 'Ex.: Ficção científica',
+      confirmText: 'Criar lista',
+      maxLength: 60,
+      onSubmit: async (name) => {
+        try {
+          createdList = await listService.createList(name, nextPosition);
+        } catch (error) {
+          console.error('Erro ao criar lista:', error);
+          throw new Error(getErrorMessage(error));
+        }
+      }
+    });
+
+    if (!saved || !createdList) {
+      return;
+    }
+
+    await loadSidebarLists();
+    showNotice(`Lista "${createdList.name}" criada.`, 'success');
   }
 
   async function renameList(list) {
@@ -298,6 +395,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     await loadSidebarLists();
     await showList(list.id);
+    showNotice('Lista renomeada.', 'success');
   }
 
   async function deleteList(list) {
@@ -333,34 +431,38 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // ============================================================
-  // PARTE 3: LIVROS (galeria, detalhes, editar, excluir)
+  // PARTE 3: LIVROS (estante, detalhes, editar, excluir)
   // ============================================================
-  // Busca os livros e desenha a galeria dentro do container.
+  // Busca os livros e desenha a estante dentro do container.
   // listId = null traz todos; com listId, só os daquela lista.
-  async function loadBooksInto(container, token, listId, emptyInfo) {
-    if (!bookService || !galleryView) {
-      container.textContent = 'Não foi possível carregar a galeria. Veja o console (F12).';
+  async function loadLibraryInto(container, token, { listId = null, showContinue = false, emptyInfo, actions = null }) {
+    if (!bookService || !galleryView || !libraryView) {
+      container.textContent = 'Não foi possível carregar a estante. Veja o console (F12).';
       return;
     }
 
     galleryView.renderLoading(container);
-    refreshIcons();
 
     try {
       const books = await bookService.getBooks({ listId });
+
+      if (!listId) {
+        booksCache = books;
+      }
 
       // O usuário já abriu outra tela: descarta este resultado.
       if (token !== viewToken) {
         return;
       }
 
-      if (books.length === 0) {
-        galleryView.renderEmpty(container, emptyInfo);
-      } else {
-        galleryView.renderBooks(container, books, openBookDetails);
-      }
-
-      refreshIcons();
+      libraryView.render(container, {
+        books,
+        onOpen: openBookDetails,
+        refreshIcons,
+        showContinue,
+        emptyInfo,
+        actions
+      });
     } catch (error) {
       if (token !== viewToken) {
         return;
@@ -369,7 +471,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       console.error('Erro ao carregar livros:', error);
 
       galleryView.renderError(container, getErrorMessage(error), () =>
-        loadBooksInto(container, token, listId, emptyInfo)
+        loadLibraryInto(container, token, { listId, showContinue, emptyInfo, actions })
       );
       refreshIcons();
     }
@@ -390,7 +492,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       listNames: bookListNames,
       onRate: (targetBook, rating) => bookService.setRating(targetBook.id, rating),
       onSaveProgress: (targetBook, page) => bookService.setCurrentPage(targetBook, page),
-      // Anotações por página (nulo se o módulo não carregou: a janela abre sem essa seção).
+      onSetStatus: (targetBook, state) => bookService.setReadingState(targetBook, state),
+      onToggleFavorite: (targetBook, value) => bookService.setFavorite(targetBook.id, value),
+      onSaveReview: (targetBook, text) => bookService.setReview(targetBook.id, text),
       notesApi: noteService
         ? {
             list: (targetBook) => noteService.getNotes(targetBook.id),
@@ -402,27 +506,31 @@ document.addEventListener('DOMContentLoaded', async () => {
       confirmDelete: modalView ? (dialogOptions) => modalView.confirm(dialogOptions) : null,
       onEdit: showEditBook,
       onDelete: deleteBook,
-      // Se a nota ou o progresso mudaram, a galeria é redesenhada com os dados novos.
+      // Se algo mudou, a tela atual é redesenhada com os dados novos.
       onClose: ({ changed }) => {
         if (changed) {
-          refreshCurrentView();
+          sidebarListsApi?.invalidate();
+          if (lastView.type === 'gallery' || lastView.type === 'list') {
+            refreshCurrentView();
+          }
         }
       }
     });
   }
 
-  // Redesenha a tela em que o usuário estava (galeria geral ou uma lista).
+  // Redesenha a tela em que o usuário estava (estante geral ou uma lista).
   function refreshCurrentView() {
     if (lastView.type === 'list' && listsCache.some((list) => list.id === lastView.listId)) {
       return showList(lastView.listId);
     }
 
-    return showGallery();
+    return openView('gallery');
   }
 
   function showEditBook(book) {
     beginView();
-    pageTitle.textContent = 'Editar Livro';
+    setTitle('Editar livro');
+    setActiveNav(null);
 
     if (!formView || typeof formView.renderEditBookForm !== 'function') {
       showUnavailable('o formulário', 'js/views/form_view.js');
@@ -435,12 +543,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         lists: listsCache,
         onCancel: () => refreshCurrentView(),
         onSaved: async () => {
-          await refreshCurrentView();
-          showNotice('Livro atualizado com sucesso!', 'success');
+          await Promise.all([refreshCurrentView(), loadSidebarLists()]);
+          showNotice('Livro atualizado.', 'success');
         }
       });
 
       refreshIcons();
+      window.scrollTo({ top: 0 });
     } catch (error) {
       console.error('Erro ao renderizar o formulário de edição:', error);
       showMessage('alert-circle', 'Erro ao abrir o formulário', error?.message || 'Veja o console (F12).');
@@ -455,7 +564,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const confirmed = await modalView.confirm({
       title: 'Excluir livro',
-      message: `O livro "${book.title}" e a imagem da capa serão excluídos permanentemente.`,
+      message: `O livro "${book.title}", a capa e as anotações dele serão excluídos permanentemente.`,
       confirmText: 'Excluir',
       danger: true
     });
@@ -467,7 +576,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
       await bookService.deleteBook(book);
 
-      await refreshCurrentView();
+      await Promise.all([refreshCurrentView(), loadSidebarLists()]);
       showNotice(`Livro "${book.title}" excluído.`, 'success');
     } catch (error) {
       console.error('Erro ao excluir livro:', error);
@@ -482,6 +591,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   function setAuthMode(isActive) {
     document.body.classList.toggle('auth-mode', isActive);
     contentArea.setAttribute('aria-live', isActive ? 'off' : 'polite');
+
+    if (bottomNav) {
+      bottomNav.hidden = isActive;
+    }
   }
 
   // Encerra a tela neutra de carregamento inicial (sem menu) quando já se sabe quem está logado.
@@ -493,8 +606,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   function showAuth(options = {}) {
     beginView();
     setAuthMode(true);
-    pageTitle.textContent = 'Entrar';
-    setActiveMenu(null);
+    setTitle('Entrar');
+    setActiveNav(null);
 
     if (!authView) {
       showUnavailable('o login', 'js/views/auth_view.js');
@@ -504,18 +617,102 @@ document.addEventListener('DOMContentLoaded', async () => {
     authView.renderAuthForm(contentArea, options);
   }
 
-  // Galeria geral: todos os livros do usuário.
+  // Estante geral: todos os livros do usuário.
   async function showGallery() {
     const token = beginView();
 
     lastView = { type: 'gallery' };
-    pageTitle.textContent = 'Biblioteca Geral';
+    selectedListId = null;
+    setTitle('Minha estante');
+    markActiveList();
 
-    await loadBooksInto(contentArea, token, null, {
-      icon: 'book-open',
-      title: 'Sua galeria está vazia',
-      text: 'Cadastre um livro para começar a organizar sua biblioteca.'
+    await loadLibraryInto(contentArea, token, {
+      showContinue: true,
+      emptyInfo: {
+        icon: 'library-big',
+        title: 'Sua estante está vazia',
+        text: 'Adicione o primeiro livro: busque pelo título e a capa e os dados vêm prontos.',
+        action: { label: 'Adicionar livro', icon: 'plus', onClick: () => openView('create-book') }
+      }
     });
+  }
+
+  function markActiveList() {
+    sidebarListsContainer.querySelectorAll('.list-row').forEach((row) => {
+      const id = row.closest('.list-node')?.dataset.listId;
+      const active = Boolean(selectedListId) && id === selectedListId;
+      row.classList.toggle('active', active);
+      const link = row.querySelector('.list-link');
+      if (active) {
+        link?.setAttribute('aria-current', 'page');
+      } else {
+        link?.removeAttribute('aria-current');
+      }
+    });
+  }
+
+  // Menu "⋯" com Renomear e Excluir (ação destrutiva com menos peso).
+  function createListActions(list) {
+    const wrap = document.createElement('div');
+    wrap.className = 'more-menu';
+    wrap.innerHTML = `
+      <button type="button" class="btn btn-ghost btn-sm" aria-haspopup="true" aria-expanded="false">
+        <i data-lucide="ellipsis" aria-hidden="true"></i><span>Opções da lista</span>
+      </button>
+      <div class="menu-pop" role="menu" hidden>
+        <button type="button" class="menu-pop-item" role="menuitem" data-action="rename">
+          <i data-lucide="pencil" aria-hidden="true"></i><span>Renomear</span>
+        </button>
+        <button type="button" class="menu-pop-item is-danger" role="menuitem" data-action="delete">
+          <i data-lucide="trash-2" aria-hidden="true"></i><span>Excluir lista</span>
+        </button>
+      </div>
+    `;
+
+    const toggle = wrap.querySelector('button');
+    const menu = wrap.querySelector('.menu-pop');
+
+    const close = () => {
+      menu.hidden = true;
+      toggle.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('click', onOutside, true);
+    };
+
+    const onOutside = (event) => {
+      if (!wrap.contains(event.target)) close();
+    };
+
+    toggle.addEventListener('click', () => {
+      const open = menu.hidden;
+      menu.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
+
+      if (open) {
+        document.addEventListener('click', onOutside, true);
+        menu.querySelector('button').focus();
+      } else {
+        close();
+      }
+    });
+
+    wrap.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !menu.hidden) {
+        event.stopPropagation();
+        close();
+        toggle.focus();
+      }
+    });
+
+    wrap.querySelector('[data-action="rename"]').addEventListener('click', () => {
+      close();
+      renameList(list);
+    });
+    wrap.querySelector('[data-action="delete"]').addEventListener('click', () => {
+      close();
+      deleteList(list);
+    });
+
+    return wrap;
   }
 
   // Tela de uma lista: título com o nome, ações e os livros dela.
@@ -531,113 +728,130 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     lastView = { type: 'list', listId: list.id };
     selectedListId = list.id;
-    pageTitle.textContent = list.name;
-
-    setActiveMenu(null);
+    setTitle(list.name);
+    setActiveNav(null);
     markActiveList();
 
-    contentArea.innerHTML = `
-      <div class="view-toolbar">
-        <button type="button" class="btn btn-outline" id="back-to-gallery">
-          <i data-lucide="arrow-left" aria-hidden="true"></i>
-          <span>Galeria geral</span>
-        </button>
+    await loadLibraryInto(contentArea, token, {
+      listId: list.id,
+      actions: createListActions(list),
+      emptyInfo: {
+        icon: 'folder-open',
+        title: 'Esta lista ainda não tem livros',
+        text: 'Ao adicionar ou editar um livro, marque esta lista para ele aparecer aqui.',
+        action: { label: 'Adicionar livro', icon: 'plus', onClick: () => openView('create-book') }
+      }
+    });
+  }
 
-        <span class="spacer"></span>
+  // Livros que já estão na estante (marca "Na sua estante" nos resultados da busca).
+  function ownedIndex() {
+    const isbns = new Set();
+    const titles = new Set();
+    const normalize = (text) => String(text ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-        <button type="button" class="btn btn-outline" id="rename-list-btn">
-          <i data-lucide="pencil" aria-hidden="true"></i>
-          <span>Renomear</span>
-        </button>
-
-        <button type="button" class="btn btn-outline btn-danger-outline" id="delete-list-btn">
-          <i data-lucide="trash-2" aria-hidden="true"></i>
-          <span>Excluir lista</span>
-        </button>
-      </div>
-
-      <div id="list-books"></div>
-    `;
-
-    refreshIcons();
-
-    contentArea.querySelector('#back-to-gallery').addEventListener('click', () => {
-      selectedListId = null;
-      openView('gallery');
+    (booksCache ?? []).forEach((book) => {
+      if (book.isbn_13) isbns.add(book.isbn_13);
+      if (book.isbn_10) isbns.add(book.isbn_10);
+      titles.add(normalize(book.title));
     });
 
-    contentArea.querySelector('#rename-list-btn').addEventListener('click', () => renameList(list));
-    contentArea.querySelector('#delete-list-btn').addEventListener('click', () => deleteList(list));
-
-    await loadBooksInto(contentArea.querySelector('#list-books'), token, list.id, {
-      icon: 'book-open',
-      title: 'Esta lista ainda não tem livros',
-      text: 'Ao cadastrar ou editar um livro, escolha esta lista para ele aparecer aqui.'
-    });
+    return { isbns, titles };
   }
 
   async function showCreateBook() {
     const token = beginView();
 
-    pageTitle.textContent = 'Criar Livro';
+    lastView = { type: 'create' };
+    selectedListId = null;
+    setTitle('Adicionar livro');
+    markActiveList();
 
     if (!formView || typeof formView.renderCreateBookForm !== 'function') {
       showUnavailable('o formulário', 'js/views/form_view.js');
       return;
     }
 
-    // Garante que as listas estejam carregadas para o campo "Lista".
-    if (listsCache.length === 0) {
-      await loadSidebarLists();
+    // Garante listas (campo "Listas") e livros (aviso "Na sua estante").
+    const pending = [];
+    if (listsCache.length === 0) pending.push(loadSidebarLists());
+    if (!booksCache) pending.push(bookService.getBooks().then((books) => { booksCache = books; }).catch(() => {}));
+    await Promise.all(pending);
+
+    if (token !== viewToken) {
+      return;
     }
 
-    // Se o usuário trocou de tela enquanto carregava, não desenha por cima.
+    const onCreated = async (book) => {
+      booksCache = null;
+      await loadSidebarLists();
+      showNotice(`"${book.title}" foi adicionado à sua estante.`, 'success');
+      await openView('gallery');
+    };
+
+    // Formulário (vindo da busca ou manual). Se o módulo de busca falhar, o formulário manual abre direto.
+    const openForm = (prefill = null, onBack = null) => {
+      formView.renderCreateBookForm(contentArea, {
+        lists: listsCache,
+        prefill,
+        onBack,
+        onCancel: () => openView('gallery'),
+        onCreated
+      });
+      refreshIcons();
+      window.scrollTo({ top: 0 });
+    };
+
+    let searchView = null;
+
+    try {
+      ({ bookSearchView: searchView } = await import('./js/views/book_search_view.js'));
+    } catch (error) {
+      console.error('Busca de livros indisponível:', error);
+    }
+
     if (token !== viewToken) {
       return;
     }
 
     try {
-      // Busca na internet (principal) ou cadastro manual. Se o módulo de busca falhar, o formulário manual abre normalmente.
-      const openForm = (prefill = null, onBack = null) => {
-        formView.renderCreateBookForm(contentArea, { lists: listsCache, prefill, onBack });
-        refreshIcons();
-      };
-      let searchView = null;
-      try {
-        ({ bookSearchView: searchView } = await import('./js/views/book_search_view.js'));
-      } catch (error) {
-        console.error('Busca de livros indisponível:', error);
-      }
-      if (token !== viewToken) {
-        return;
-      }
       if (searchView) {
-        searchView.renderChooser(contentArea, { onManual: () => openForm(), onSelect: (edition, back) => openForm(edition, back) });
+        searchView.render(contentArea, {
+          owned: ownedIndex(),
+          onManual: (back) => openForm(null, back),
+          onSelect: (edition, back) => openForm(edition, back)
+        });
         refreshIcons();
       } else {
         openForm();
       }
     } catch (error) {
-      console.error('Erro ao renderizar o formulário de livro:', error);
+      console.error('Erro ao abrir "Adicionar livro":', error);
       showMessage('alert-circle', 'Erro ao abrir o formulário', error?.message || 'Veja o console (F12).');
     }
   }
 
-  function showCreateList() {
-    beginView();
-    pageTitle.textContent = 'Criar Lista';
+  async function showSettings() {
+    const token = beginView();
 
-    if (!formView || typeof formView.renderCreateListForm !== 'function') {
-      showUnavailable('o formulário', 'js/views/form_view.js');
-      return;
-    }
+    lastView = { type: 'settings' };
+    selectedListId = null;
+    setTitle('Configurações');
+    markActiveList();
 
     try {
-      formView.renderCreateListForm(contentArea, loadSidebarLists);
-      refreshIcons();
+      const { settingsView } = await import('./js/views/settings_view.js');
+
+      if (token !== viewToken) return;
+
+      settingsView.render(contentArea, {
+        user: currentUser,
+        onLogout: () => authService?.signOut().catch((error) => console.error('Erro ao sair:', error)),
+        refreshIcons
+      });
     } catch (error) {
-      console.error('Erro ao renderizar o formulário:', error);
-      showMessage('alert-circle', 'Erro ao abrir o formulário', error?.message || 'Veja o console (F12).');
+      console.error('Erro ao abrir configurações:', error);
+      showUnavailable('as configurações', 'js/views/settings_view.js');
     }
   }
 
@@ -658,92 +872,58 @@ document.addEventListener('DOMContentLoaded', async () => {
     return true;
   }
 
-  // Itens do menu principal (Início, Criar Livro, Criar Lista).
-  function navigateTo(menuItem) {
-    if (!canNavigate()) {
-      return;
-    }
-
-    selectedListId = null;
-
-    let navigationResult;
-
-    switch (menuItem.dataset.view) {
-      case 'gallery':
-        navigationResult = showGallery();
-        break;
-
-      case 'create-book':
-        navigationResult = showCreateBook();
-        break;
-
-      case 'create-list':
-        navigationResult = showCreateList();
-        break;
-
-      default:
-        console.warn('Tela não reconhecida:', menuItem.dataset.view);
-        return;
-    }
-
-    setActiveMenu(menuItem);
-    closeMobileMenu();
-
-    return navigationResult;
-  }
-
-  // Itens da seção "Minhas Listas".
-  function openList(listItem) {
-    if (!canNavigate()) {
-      return;
-    }
-
-    closeMobileMenu();
-
-    return showList(listItem.dataset.listId);
-  }
+  const VIEWS = {
+    gallery: showGallery,
+    'create-book': showCreateBook,
+    settings: showSettings
+  };
 
   function openView(viewName) {
-    const menuItem = sidebar.querySelector(
-      `.sidebar-menu .menu-item[data-view="${viewName}"]`
-    );
-
-    if (menuItem) {
-      return navigateTo(menuItem);
-    }
-  }
-
-  // Descobre qual item do menu foi acionado (principal ou lista).
-  function activate(target) {
-    const menuItem = target.closest('.sidebar-menu .menu-item[data-view]');
-
-    if (menuItem) {
-      navigateTo(menuItem);
-      return true;
-    }
-
-    const listItem = target.closest('.list-menu-item[data-list-id]');
-
-    if (listItem) {
-      openList(listItem);
-      return true;
-    }
-
-    return false;
-  }
-
-  sidebar.addEventListener('click', (event) => {
-    activate(event.target);
-  });
-
-  sidebar.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter' && event.key !== ' ') {
+    if (!canNavigate()) {
       return;
     }
 
-    if (activate(event.target)) {
-      event.preventDefault();
+    const show = VIEWS[viewName];
+
+    if (!show) {
+      console.warn('Tela não reconhecida:', viewName);
+      return;
     }
+
+    setActiveNav(viewName);
+    closeMobileMenu();
+    window.scrollTo({ top: 0 });
+    return show();
+  }
+
+  // Navegação: qualquer botão com data-view (menu lateral, barra inferior, logo).
+  document.addEventListener('click', (event) => {
+    const viewLink = event.target.closest('[data-view-link]');
+
+    if (viewLink) {
+      event.preventDefault();
+      openView(viewLink.dataset.viewLink);
+      return;
+    }
+
+    const target = event.target.closest('#sidebar [data-view], #bottom-nav [data-view]');
+
+    if (target) {
+      openView(target.dataset.view);
+      return;
+    }
+
+    const action = event.target.closest('#bottom-nav [data-action]');
+
+    if (action?.dataset.action === 'open-lists') {
+      openMobileMenu({ focusLists: true });
+    } else if (action?.dataset.action === 'new-list') {
+      if (canNavigate()) createList();
+    }
+  });
+
+  newListBtn?.addEventListener('click', () => {
+    if (canNavigate()) createList();
   });
 
   logoutBtn?.addEventListener('click', async () => {
@@ -809,6 +989,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       openView('gallery');
     } else {
       listsCache = [];
+      booksCache = null;
+      listCounts = new Map();
       selectedListId = null;
       lastView = { type: 'gallery' };
       setSidebarMessage('Faça login para ver suas listas', 'lock');
@@ -876,18 +1058,33 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  [listService, bookService, noteService, authService, formView, authView, modalView, galleryView, bookDetailsView] =
-    await Promise.all([
-      loadModule('./js/services/list_service.js', 'listService'),
-      loadModule('./js/services/book_service.js', 'bookService'),
-      loadModule('./js/services/note_service.js', 'noteService'),
-      loadModule('./js/services/auth_service.js', 'authService'),
-      loadModule('./js/views/form_view.js', 'formView'),
-      loadModule('./js/views/auth_view.js', 'authView'),
-      loadModule('./js/views/modal_view.js', 'modalView'),
-      loadModule('./js/views/gallery_view.js', 'galleryView'),
-      loadModule('./js/views/book_details_view.js', 'bookDetailsView')
-    ]);
+  [
+    listService,
+    bookService,
+    noteService,
+    authService,
+    formView,
+    authView,
+    modalView,
+    galleryView,
+    libraryView,
+    bookDetailsView,
+    showToast,
+    renderSidebarLists
+  ] = await Promise.all([
+    loadModule('./js/services/list_service.js', 'listService'),
+    loadModule('./js/services/book_service.js', 'bookService'),
+    loadModule('./js/services/note_service.js', 'noteService'),
+    loadModule('./js/services/auth_service.js', 'authService'),
+    loadModule('./js/views/form_view.js', 'formView'),
+    loadModule('./js/views/auth_view.js', 'authView'),
+    loadModule('./js/views/modal_view.js', 'modalView'),
+    loadModule('./js/views/gallery_view.js', 'galleryView'),
+    loadModule('./js/views/library_view.js', 'libraryView'),
+    loadModule('./js/views/book_details_view.js', 'bookDetailsView'),
+    loadModule('./js/views/toast_view.js', 'showToast'),
+    loadModule('./js/views/sidebar_lists_view.js', 'renderSidebarLists')
+  ]);
 
   modulesReady = true;
 

@@ -1,11 +1,13 @@
-// Aplica o tema ANTES de a página ser desenhada (evita "piscar" entre claro e escuro).
+// Aplica tema e cor de destaque ANTES de a página ser desenhada (evita "piscar").
 // Script clássico e externo (não inline) para funcionar com a CSP sem 'unsafe-inline'.
-// Mesma regra de js/services/theme_service.js: escolha salva > tema do sistema.
+// Mesmas regras de js/services/theme_service.js: escolha salva > tema do sistema; destaque padrão = azul.
 (function () {
   var theme = null;
+  var accent = null;
 
   try {
     theme = localStorage.getItem('hibook-theme');
+    accent = localStorage.getItem('hibook-accent');
   } catch (error) {
     theme = null;
   }
@@ -15,11 +17,18 @@
     theme = prefersLight ? 'light' : 'dark';
   }
 
+  var accents = ['blue', 'red', 'green', 'yellow', 'purple', 'pink', 'orange', 'cyan'];
+
+  if (accents.indexOf(accent) === -1) {
+    accent = 'blue';
+  }
+
   document.documentElement.setAttribute('data-theme', theme);
+  document.documentElement.setAttribute('data-accent', accent);
 
   var meta = document.querySelector('meta[name="theme-color"]');
 
   if (meta) {
-    meta.setAttribute('content', theme === 'light' ? '#f6f6f7' : '#0a0a0c');
+    meta.setAttribute('content', theme === 'light' ? '#ffffff' : '#0e0e10');
   }
 })();

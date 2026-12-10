@@ -21,15 +21,38 @@ function cleanName(name) {
   return clean;
 }
 
+// Coluna "position" ainda não existe (migração 20261210000000_hibook_v2.sql não aplicada).
+function isMissingColumn(error) {
+  const text = `${error?.message ?? ''} ${error?.details ?? ''}`.toLowerCase();
+  return error?.code === '42703' || error?.code === 'PGRST204' || (text.includes('position') && text.includes('does not exist'));
+}
+
 export const listService = {
+  // true quando o banco tem a coluna lists.position (a ordem pode ser salva).
+  supportsReorder: false,
+
+  // Listas na ordem escolhida pelo usuário (position); sem a coluna, por data de criação.
   async getLists() {
     const user = await requireUser('Faça login para visualizar suas listas.');
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('lists')
       .select('*')
       .eq('user_id', user.id)
+      .order('position', { ascending: true, nullsFirst: false })
       .order('created_at', { ascending: true });
+
+    if (error && isMissingColumn(error)) {
+      ({ data, error } = await supabase
+        .from('lists')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: true }));
+
+      this.supportsReorder = false;
+    } else if (!error) {
+      this.supportsReorder = true;
+    }
 
     if (error) {
       throw toError(error);
@@ -38,13 +61,34 @@ export const listService = {
     return data ?? [];
   },
 
-  async createList(name) {
+  // Grava a nova ordem (ids na ordem desejada). Só muda a ordem de exibição.
+  async reorderLists(orderedIds) {
+    await requireUser('Faça login para reorganizar as listas.');
+
+    if (!this.supportsReorder) {
+      throw new Error('Para salvar a ordem das listas, aplique a migração 20261210000000_hibook_v2.sql no Supabase.');
+    }
+
+    const { error } = await supabase.rpc('reorder_lists', { list_ids: orderedIds });
+
+    if (error) {
+      throw toError(error);
+    }
+  },
+
+  // nextPosition: posição no fim da lista (quando a ordem é suportada).
+  async createList(name, nextPosition = null) {
     const listName = cleanName(name);
     const user = await requireUser('Faça login para criar uma lista.');
+    const row = { name: listName, user_id: user.id };
+
+    if (this.supportsReorder && Number.isInteger(nextPosition)) {
+      row.position = nextPosition;
+    }
 
     const { data, error } = await supabase
       .from('lists')
-      .insert({ name: listName, user_id: user.id })
+      .insert(row)
       .select()
       .single();
 

@@ -1,19 +1,23 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="dark" data-accent="blue">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="color-scheme" content="dark light">
-  <meta name="theme-color" content="#0a0a0c">
+  <meta name="theme-color" content="#0e0e10">
 
-  <meta
-    name="description"
-    content="HiBook: organize sua biblioteca de livros e crie listas personalizadas."
-  >
+  <meta name="description" content="Hibook: sua biblioteca pessoal, organizada do seu jeito. Registre livros, crie listas, avalie e acompanhe suas leituras.">
 
-  <title>HiBook — Galeria Visual de Livros</title>
+  <title>Hibook — Sua biblioteca pessoal</title>
 
-  <!-- Aplica o tema antes do primeiro desenho (evita piscar entre claro e escuro) -->
+  <link rel="icon" href="./img/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="./img/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="./img/apple-touch-icon.png">
+  <link rel="manifest" href="./site.webmanifest">
+  <link rel="preload" href="./fonts/outfit-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+
+  <!-- Aplica tema e cor de destaque antes do primeiro desenho (evita piscar) -->
   <script src="./js/theme_boot.js"></script>
 
   <link rel="stylesheet" href="./css/variables.css">
@@ -24,6 +28,7 @@
   <link rel="stylesheet" href="./css/auth.css">
   <link rel="stylesheet" href="./css/notes.css">
   <link rel="stylesheet" href="./css/book_search.css">
+  <link rel="stylesheet" href="./css/hibook.css">
 
   <!-- Ícones (versão fixa para o projeto não quebrar em atualizações) -->
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
@@ -32,13 +37,17 @@
 
 <!-- "booting": tela neutra (sem menu) até saber se há alguém logado -->
 <body class="booting">
+  <a class="skip-link" href="#content-area">Pular para o conteúdo</a>
+
   <div id="app">
 
-    <!-- Menu lateral -->
+    <!-- Menu lateral (no celular vira gaveta) -->
     <aside class="sidebar" id="sidebar" aria-label="Menu principal">
       <div class="sidebar-brand">
-        <i data-lucide="book-open-check" aria-hidden="true"></i>
-        <span class="brand-text">HiBook</span>
+        <a href="./" class="brand-link" data-view-link="gallery" aria-label="Hibook — ir para a estante">
+          <span class="brand-mark" aria-hidden="true"><span class="wordmark">h<span class="wm-book"></span></span></span>
+          <span class="wordmark brand-text" aria-hidden="true">h<span class="wm-book"></span>book</span>
+        </a>
 
         <!-- Só aparece no celular, com o menu aberto -->
         <button type="button" class="icon-btn sidebar-close" id="sidebar-close-btn" aria-label="Fechar menu">
@@ -46,28 +55,28 @@
         </button>
       </div>
 
+      <button type="button" class="btn btn-primary sidebar-cta" data-view="create-book">
+        <i data-lucide="plus" aria-hidden="true"></i>
+        <span class="menu-text">Adicionar livro</span>
+      </button>
+
       <nav aria-label="Navegação da biblioteca">
         <ul class="sidebar-menu">
-
-          <li class="menu-item active" data-view="gallery" tabindex="0" role="button" aria-current="page">
-            <i data-lucide="layout-grid" aria-hidden="true"></i>
-            <span class="menu-text">Início</span>
+          <li>
+            <button type="button" class="menu-item active" data-view="gallery" aria-current="page">
+              <i data-lucide="library-big" aria-hidden="true"></i>
+              <span class="menu-text">Minha estante</span>
+            </button>
           </li>
-
-          <li class="menu-item" data-view="create-book" tabindex="0" role="button">
-            <i data-lucide="plus-circle" aria-hidden="true"></i>
-            <span class="menu-text">Criar Livro</span>
-          </li>
-
-          <li class="menu-item" data-view="create-list" tabindex="0" role="button">
-            <i data-lucide="folder-plus" aria-hidden="true"></i>
-            <span class="menu-text">Criar Lista</span>
-          </li>
-
         </ul>
       </nav>
 
-      <div class="menu-section-title">Minhas Listas</div>
+      <div class="menu-section-title">
+        <span>Minhas listas</span>
+        <button type="button" class="icon-btn icon-btn-sm" id="new-list-btn" aria-label="Criar lista" title="Criar lista">
+          <i data-lucide="plus" aria-hidden="true"></i>
+        </button>
+      </div>
 
       <ul class="sidebar-lists-container" id="sidebar-lists" aria-label="Minhas listas">
         <!-- Listas carregadas pelo JavaScript -->
@@ -75,6 +84,10 @@
 
       <!-- Rodapé: aparece somente com o usuário logado -->
       <div class="sidebar-footer" id="sidebar-footer" hidden>
+        <button type="button" class="menu-item" data-view="settings">
+          <i data-lucide="settings-2" aria-hidden="true"></i>
+          <span class="menu-text">Configurações</span>
+        </button>
         <button type="button" class="menu-item" id="logout-btn">
           <i data-lucide="log-out" aria-hidden="true"></i>
           <span class="menu-text">Sair</span>
@@ -90,7 +103,6 @@
 
       <header class="main-header">
         <div class="header-title-container">
-
           <button
             id="toggle-sidebar-btn"
             class="icon-btn"
@@ -99,18 +111,17 @@
             aria-controls="sidebar"
             aria-expanded="true"
           >
-            <i data-lucide="menu" aria-hidden="true"></i>
+            <i data-lucide="panel-left" aria-hidden="true"></i>
           </button>
 
-          <h2 id="page-title">Biblioteca Geral</h2>
-
+          <h1 id="page-title">Minha estante</h1>
         </div>
 
         <!-- Ações do cabeçalho: o seletor de tema é inserido aqui pelo app.js -->
         <div class="header-actions" id="header-actions"></div>
       </header>
 
-      <section id="content-area" aria-live="polite">
+      <section id="content-area" aria-live="polite" tabindex="-1">
         <div class="empty-state">
           <i data-lucide="book-open" aria-hidden="true"></i>
           <h3>Carregando...</h3>
@@ -118,6 +129,25 @@
       </section>
 
     </main>
+
+    <!-- Barra de navegação inferior (celular) -->
+    <nav class="bottom-nav" id="bottom-nav" aria-label="Navegação rápida" hidden>
+      <button type="button" class="bottom-nav-item" data-view="gallery">
+        <i data-lucide="library-big" aria-hidden="true"></i><span>Estante</span>
+      </button>
+      <button type="button" class="bottom-nav-item" data-action="open-lists">
+        <i data-lucide="folders" aria-hidden="true"></i><span>Listas</span>
+      </button>
+      <button type="button" class="bottom-nav-add" data-view="create-book" aria-label="Adicionar livro">
+        <i data-lucide="plus" aria-hidden="true"></i>
+      </button>
+      <button type="button" class="bottom-nav-item" data-action="new-list">
+        <i data-lucide="folder-plus" aria-hidden="true"></i><span>Nova lista</span>
+      </button>
+      <button type="button" class="bottom-nav-item" data-view="settings">
+        <i data-lucide="settings-2" aria-hidden="true"></i><span>Ajustes</span>
+      </button>
+    </nav>
 
   </div>
 </body>

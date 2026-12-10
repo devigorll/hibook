@@ -53,7 +53,7 @@ export const modalView = {
   // Campo de texto com salvar. O onSubmit faz o salvamento de verdade;
   // se lançar erro, a mensagem aparece dentro do modal e ele continua aberto.
   // Retorna true se salvou, false se cancelou.
-  editText({ title, label, initialValue = '', confirmText = 'Salvar', maxLength = 60, onSubmit }) {
+  editText({ title, label, initialValue = '', placeholder = '', confirmText = 'Salvar', maxLength = 60, onSubmit }) {
     return new Promise((resolve) => {
       const dialog = createDialog();
 
@@ -84,6 +84,7 @@ export const modalView = {
       dialog.querySelector('label').textContent = label;
       confirmBtn.textContent = confirmText;
       input.value = initialValue;
+      input.placeholder = placeholder;
       input.maxLength = maxLength;
 
       let saved = false;

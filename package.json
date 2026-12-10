@@ -1,7 +1,7 @@
 {
   "name": "hibook",
   "version": "1.1.0",
-  "description": "HiBook — Galeria visual de livros inspirada no Pinterest",
+  "description": "Hibook — minha biblioteca virtual pessoal",
   "private": true,
   "type": "module",
   "engines": {

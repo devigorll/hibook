@@ -2,18 +2,19 @@ import { listService } from '../services/list_service.js';
 import { bookService } from '../services/book_service.js';
 import { setMessage, withBusyButton } from './ui_helpers.js';
 import { bookSearchService } from '../services/book_search_service.js';
+import { renderCoverFile } from './cover_art.js';
 
 // ============================================================
 // Funções auxiliares (usadas pelos formulários de livro)
 // ============================================================
 // Controla o botão de escolher imagem, a prévia e o botão de remover/desfazer.
 // initialUrl: capa atual (na edição). Sem ela, a prévia começa vazia.
-function setupCoverPicker({ coverInput, coverBtn, clearBtn, preview, initialUrl = null, onError }) {
+function setupCoverPicker({ coverInput, coverBtn, clearBtn, preview, initialUrl = null, emptyText: emptyLabel = 'Nenhuma imagem selecionada', onError }) {
   let previewUrl = null;
 
   function showEmpty() {
     const emptyText = document.createElement('span');
-    emptyText.textContent = 'Nenhuma imagem selecionada';
+    emptyText.textContent = emptyLabel;
     preview.replaceChildren(emptyText);
   }
 
@@ -106,502 +107,382 @@ function readTitleAndPages(titleInput, pagesInput) {
   return { title, pages };
 }
 
-export const formView = {
-  // ============================================================
-  // Formulário: Criar Lista
-  // onCreated é chamado após salvar, para o app atualizar a sidebar.
-  // ============================================================
-  renderCreateListForm(container, onCreated) {
-    container.innerHTML = `
-      <div class="form-card">
-        <h3>Nova lista</h3>
-        <p class="form-subtitle">
-          Organize seus livros por tema, como Suspense, Fantasia ou Romance.
-        </p>
 
-        <form id="create-list-form" novalidate>
-          <div class="input-group">
-            <label for="list-name">Nome da lista</label>
-            <input type="text" id="list-name" maxlength="60"
-              placeholder="Ex.: Ficção científica" autocomplete="off" required>
-          </div>
+// Monta o HTML do formulário de livro (criar e editar usam o mesmo componente).
+function bookFormMarkup({ mode, hasBack }) {
+  const isCreate = mode === 'create';
 
-          <p class="form-message" id="create-list-message" role="status"></p>
-
-          <div class="form-actions">
-            <button type="submit" class="btn btn-primary" id="create-list-submit">
-              <i data-lucide="folder-plus" aria-hidden="true"></i>
-              <span>Criar lista</span>
-            </button>
-          </div>
-        </form>
+  return `
+    <div class="form-card book-form">
+      <div class="form-head">
+        ${hasBack ? '<button type="button" class="icon-btn" id="book-form-back" aria-label="Voltar"><i data-lucide="arrow-left" aria-hidden="true"></i></button>' : ''}
+        <div>
+          <h3 id="book-form-title"></h3>
+          <p class="form-subtitle" id="book-form-subtitle"></p>
+        </div>
       </div>
-    `;
 
-    const form = container.querySelector('#create-list-form');
-    const input = container.querySelector('#list-name');
-    const submitBtn = container.querySelector('#create-list-submit');
-    const messageEl = container.querySelector('#create-list-message');
-    const showFormMessage = (text, tone) => setMessage(messageEl, text, tone);
-
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-
-      // Evita envio duplicado enquanto processa.
-      if (submitBtn.disabled) return;
-
-      const listName = input.value.trim();
-
-      if (!listName) {
-        showFormMessage('Informe o nome da lista.', 'error');
-        input.focus();
-        return;
-      }
-
-      showFormMessage('');
-
-      try {
-        await withBusyButton(submitBtn, null, async () => {
-          await listService.createList(listName);
-
-          form.reset();
-          showFormMessage(`Lista "${listName}" criada com sucesso!`, 'success');
-
-          if (typeof onCreated === 'function') {
-            await onCreated();
-          }
-        });
-      } catch (error) {
-        console.error('Erro ao criar lista:', error);
-        showFormMessage(error?.message || 'Não foi possível criar a lista.', 'error');
-      } finally {
-        input.focus();
-      }
-    });
-
-    input.focus();
-  },
-
-  // ============================================================
-  // Formulário: Criar Livro
-  // lists: listas do usuário (campo "Lista")
-  // onCreated(book): chamado após salvar
-  // ============================================================
-  renderCreateBookForm(container, { lists = [], onCreated, prefill = null, onBack = null } = {}) {
-    container.innerHTML = `
-      <div class="form-card">
-        <h3>${prefill ? 'Revise os dados do livro' : 'Novo livro'}</h3>
-        <p class="form-subtitle">
-          ${prefill ? 'Os dados foram importados automaticamente. Confira, edite o que quiser e salve.' : 'Cadastre um livro com a capa e, se quiser, associe a uma lista.'}
-        </p>
-
-        <form id="create-book-form" novalidate>
-
-          <div class="input-group">
-            <label for="book-cover-btn">Capa do livro *</label>
-
-            <div class="cover-picker">
-              <div class="cover-preview" id="cover-preview"></div>
-
-              <div class="cover-actions">
-                <button type="button" class="btn btn-outline" id="book-cover-btn">
-                  <i data-lucide="image-plus" aria-hidden="true"></i>
-                  <span>Escolher imagem</span>
-                </button>
-
-                <button type="button" class="btn btn-outline" id="book-cover-clear" hidden>
-                  <i data-lucide="x" aria-hidden="true"></i>
-                  <span>Remover</span>
-                </button>
-
-                <p class="field-hint">JPG, PNG ou WebP, até 5 MB.</p>
-              </div>
+      <form id="book-form" novalidate>
+        <div class="book-form-grid">
+          <div class="input-group cover-column">
+            <span class="field-label">Capa</span>
+            <div class="cover-preview" id="cover-preview"></div>
+            <div class="cover-actions">
+              <button type="button" class="btn btn-outline btn-sm" id="book-cover-btn">
+                <i data-lucide="image-plus" aria-hidden="true"></i>
+                <span>${isCreate ? 'Escolher imagem' : 'Trocar imagem'}</span>
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm" id="book-cover-clear" hidden>
+                <i data-lucide="${isCreate ? 'x' : 'undo-2'}" aria-hidden="true"></i>
+                <span>${isCreate ? 'Remover' : 'Desfazer troca'}</span>
+              </button>
+              <p class="field-hint">${isCreate ? 'Opcional. Sem imagem, o Hibook gera uma capa com o título.' : 'Opcional.'} JPG, PNG ou WebP, até 5 MB.</p>
             </div>
-
             <input type="file" id="book-cover" accept="image/jpeg,image/png,image/webp" hidden>
           </div>
 
-          <div class="input-group">
-            <label for="book-title">Título *</label>
-            <input type="text" id="book-title" maxlength="200" autocomplete="off" required>
-          </div>
-
-          <div class="input-group">
-            <label for="book-description">Descrição</label>
-            <textarea id="book-description" rows="4" maxlength="2000"></textarea>
-          </div>
-
-          <div class="input-group">
-            <label for="book-pages">Quantidade de páginas</label>
-            <input type="number" id="book-pages" min="1" step="1" inputmode="numeric">
-          </div>
-
-          ${prefill ? `
-          <fieldset class="bs-fieldset">
-            <legend>Dados da edição</legend>
-            <div class="input-group"><label for="book-authors">Autor(es)</label><input type="text" id="book-authors" maxlength="300"></div>
-            <div class="bs-fields-grid">
-              <div class="input-group"><label for="book-publisher">Editora</label><input type="text" id="book-publisher" maxlength="200"></div>
-              <div class="input-group"><label for="book-year">Ano de publicação</label><input type="number" id="book-year" min="1000" max="2100" step="1" inputmode="numeric"></div>
-              <div class="input-group"><label for="book-language">Idioma</label><input type="text" id="book-language" maxlength="20"></div>
-              <div class="input-group"><label for="book-categories">Categorias (separe por vírgula)</label><input type="text" id="book-categories" maxlength="300"></div>
-              <div class="input-group"><label for="book-isbn13">ISBN-13</label><input type="text" id="book-isbn13" maxlength="17" inputmode="numeric"></div>
-              <div class="input-group"><label for="book-isbn10">ISBN-10</label><input type="text" id="book-isbn10" maxlength="13"></div>
+          <div class="fields-column">
+            <div class="input-group">
+              <label for="book-title">Título *</label>
+              <input type="text" id="book-title" maxlength="200" autocomplete="off" required>
             </div>
-          </fieldset>` : ''}
-          <div class="input-group">
-            <label for="book-list">Lista</label>
-            <select id="book-list">
-              <option value="">Sem lista</option>
-            </select>
+
+            <div class="input-group">
+              <label for="book-authors">Autor(es)</label>
+              <input type="text" id="book-authors" maxlength="300" autocomplete="off" placeholder="Separe por vírgula">
+            </div>
+
+            ${isCreate ? `
+            <div class="input-group">
+              <label for="book-status">Situação</label>
+              <select id="book-status">
+                <option value="want">Quero ler</option>
+                <option value="reading">Lendo</option>
+                <option value="read">Lido</option>
+              </select>
+            </div>` : ''}
+
+            <div class="input-group">
+              <span class="field-label">Listas</span>
+              <div class="check-chips" id="book-lists"></div>
+            </div>
+
+            ${isCreate ? `
+            <label class="check-item fav-check">
+              <input type="checkbox" id="book-favorite">
+              <span><i data-lucide="heart" aria-hidden="true"></i> Marcar como favorito</span>
+            </label>` : ''}
+
+            <details class="more-fields" id="more-fields"${isCreate ? '' : ' open'}>
+              <summary>Mais detalhes <span class="field-hint">descrição, páginas, editora, ISBN…</span></summary>
+
+              <div class="input-group">
+                <label for="book-description">Descrição</label>
+                <textarea id="book-description" rows="4" maxlength="2000"></textarea>
+              </div>
+
+              <div class="bs-fields-grid">
+                <div class="input-group"><label for="book-pages">Páginas</label><input type="number" id="book-pages" min="1" step="1" inputmode="numeric"></div>
+                <div class="input-group"><label for="book-year">Ano de publicação</label><input type="number" id="book-year" min="1000" max="2100" step="1" inputmode="numeric"></div>
+                <div class="input-group"><label for="book-publisher">Editora</label><input type="text" id="book-publisher" maxlength="200"></div>
+                <div class="input-group"><label for="book-language">Idioma</label><input type="text" id="book-language" maxlength="20" placeholder="Ex.: pt"></div>
+                <div class="input-group"><label for="book-isbn13">ISBN-13</label><input type="text" id="book-isbn13" maxlength="17" inputmode="numeric"></div>
+                <div class="input-group"><label for="book-isbn10">ISBN-10</label><input type="text" id="book-isbn10" maxlength="13"></div>
+              </div>
+
+              <div class="input-group">
+                <label for="book-categories">Categorias</label>
+                <input type="text" id="book-categories" maxlength="300" placeholder="Separe por vírgula">
+              </div>
+            </details>
           </div>
+        </div>
 
-          <p class="form-message" id="create-book-message" role="status"></p>
+        <p class="form-message" id="book-form-message" role="status"></p>
 
-          <div class="form-actions">
-            ${onBack ? '<button type="button" class="btn btn-outline" id="create-book-back"><i data-lucide="arrow-left" aria-hidden="true"></i><span>Voltar à busca</span></button>' : ''}
-            <button type="submit" class="btn btn-primary" id="create-book-submit">
-              <i data-lucide="save" aria-hidden="true"></i>
-              <span>Salvar livro</span>
-            </button>
-          </div>
-        </form>
-      </div>
-    `;
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" id="book-form-cancel">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="book-form-submit">
+            <i data-lucide="${isCreate ? 'plus' : 'save'}" aria-hidden="true"></i>
+            <span>${isCreate ? 'Adicionar à estante' : 'Salvar alterações'}</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  `;
+}
 
-    const form = container.querySelector('#create-book-form');
-    const titleInput = container.querySelector('#book-title');
-    const descriptionInput = container.querySelector('#book-description');
-    const pagesInput = container.querySelector('#book-pages');
-    const listSelect = container.querySelector('#book-list');
-    const submitBtn = container.querySelector('#create-book-submit');
-    const coverBtn = container.querySelector('#book-cover-btn');
-    const messageEl = container.querySelector('#create-book-message');
-    const showFormMessage = (text, tone) => setMessage(messageEl, text, tone);
+// Caixas de seleção das listas (como "chips").
+function renderListChecks(box, lists, selectedIds) {
+  if (lists.length === 0) {
+    const hint = document.createElement('p');
+    hint.className = 'field-hint';
+    hint.textContent = 'Você ainda não criou nenhuma lista.';
+    box.appendChild(hint);
+    return;
+  }
 
-    // Preenche o campo "Lista" (textContent evita HTML nos nomes).
-    lists.forEach((list) => {
-      const option = document.createElement('option');
-      option.value = list.id;
-      option.textContent = list.name;
-      listSelect.appendChild(option);
-    });
+  lists.forEach((list) => {
+    const label = document.createElement('label');
+    label.className = 'check-chip';
 
-    const picker = setupCoverPicker({
-      coverInput: container.querySelector('#book-cover'),
-      coverBtn,
-      clearBtn: container.querySelector('#book-cover-clear'),
-      preview: container.querySelector('#cover-preview'),
-      onError: (text) => showFormMessage(text, 'error')
-    });
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.value = list.id;
+    checkbox.checked = selectedIds.has(list.id);
 
-    // --- Importação de uma edição escolhida na busca ---
-    let duplicateAck = false;
-    const edition = {
-      field: (id) => container.querySelector(id),
-      read() {
-        return {
-          authors: this.field('#book-authors').value,
-          publisher: this.field('#book-publisher').value,
-          published_year: this.field('#book-year').value,
-          language: this.field('#book-language').value,
-          isbn_10: this.field('#book-isbn10').value,
-          isbn_13: this.field('#book-isbn13').value,
-          categories: this.field('#book-categories').value.split(',').map((c) => c.trim()),
-          source: prefill.sources?.[0] ?? null,
-          source_id: String(prefill.id ?? '').split(':')[1] ?? null
-        };
-      }
-    };
-    if (onBack) {
-      container.querySelector('#create-book-back').addEventListener('click', onBack);
+    const name = document.createElement('span');
+    name.textContent = list.name;
+
+    label.append(checkbox, name);
+    box.appendChild(label);
+  });
+}
+
+const cut = (text, max) => (text.length <= max ? text : `${text.slice(0, max - 1).replace(/\s+\S*$/, '')}…`);
+
+// mode: 'create' | 'edit'
+// create: prefill (edição da busca), onBack (voltar à busca), onCreated(livro), onCancel
+// edit: book, onSaved(livro), onCancel
+function renderBookForm(container, { mode, lists = [], book = null, prefill = null, onBack = null, onCreated, onSaved, onCancel }) {
+  const isCreate = mode === 'create';
+  container.innerHTML = bookFormMarkup({ mode, hasBack: Boolean(onBack) });
+
+  const $ = (selector) => container.querySelector(selector);
+  const form = $('#book-form');
+  const submitBtn = $('#book-form-submit');
+  const showFormMessage = (text, tone) => setMessage($('#book-form-message'), text, tone);
+
+  $('#book-form-title').textContent = isCreate ? (prefill ? 'Revise e adicione' : 'Cadastrar manualmente') : 'Editar livro';
+  $('#book-form-subtitle').textContent = isCreate
+    ? prefill
+      ? 'Os dados vieram do catálogo. Confira, escolha as listas e salve.'
+      : 'Só o título é obrigatório. O resto você pode completar depois.'
+    : 'Altere os dados, troque a capa ou escolha em quais listas o livro aparece.';
+
+  const fields = {
+    title: $('#book-title'),
+    authors: $('#book-authors'),
+    description: $('#book-description'),
+    pages: $('#book-pages'),
+    publisher: $('#book-publisher'),
+    year: $('#book-year'),
+    language: $('#book-language'),
+    isbn13: $('#book-isbn13'),
+    isbn10: $('#book-isbn10'),
+    categories: $('#book-categories')
+  };
+
+  const selectedLists = new Set((book?.book_lists ?? []).map((link) => link.list_id));
+  renderListChecks($('#book-lists'), lists, selectedLists);
+
+  const picker = setupCoverPicker({
+    coverInput: $('#book-cover'),
+    coverBtn: $('#book-cover-btn'),
+    clearBtn: $('#book-cover-clear'),
+    preview: $('#cover-preview'),
+    initialUrl: book?.cover_url ?? null,
+    emptyText: 'Sem imagem',
+    onError: (text) => showFormMessage(text, 'error')
+  });
+
+  // Valores iniciais (sempre por .value, nunca por HTML).
+  if (book) {
+    fields.title.value = book.title ?? '';
+    fields.authors.value = book.authors ?? '';
+    fields.description.value = book.description ?? '';
+    fields.pages.value = book.pages_count ?? '';
+    fields.publisher.value = book.publisher ?? '';
+    fields.year.value = book.published_year ?? '';
+    fields.language.value = book.language ?? '';
+    fields.isbn13.value = book.isbn_13 ?? '';
+    fields.isbn10.value = book.isbn_10 ?? '';
+    fields.categories.value = (book.categories ?? []).join(', ');
+  }
+
+  if (prefill) {
+    fields.title.value = cut(prefill.title ?? '', 200);
+    fields.authors.value = (prefill.authors ?? []).join(', ');
+    fields.description.value = cut(prefill.description ?? '', 2000);
+    fields.pages.value = prefill.pages ?? '';
+    fields.publisher.value = prefill.publisher ?? '';
+    fields.year.value = prefill.year ?? '';
+    fields.language.value = prefill.language ?? '';
+    fields.isbn13.value = prefill.isbn13 ?? '';
+    fields.isbn10.value = prefill.isbn10 ?? '';
+    fields.categories.value = (prefill.categories ?? []).join(', ');
+
+    if (prefill.coverUrl) {
+      // Baixa a capa pelo servidor e a coloca no seletor: o envio ao Storage segue o fluxo normal.
+      submitBtn.disabled = true;
+      showFormMessage('Importando a capa…');
+      bookSearchService
+        .importCover(prefill.coverUrl)
+        .then((file) => {
+          const transfer = new DataTransfer();
+          transfer.items.add(file);
+          $('#book-cover').files = transfer.files;
+          $('#book-cover').dispatchEvent(new Event('change'));
+          showFormMessage('');
+        })
+        .catch(() => showFormMessage('Não foi possível importar a capa. Escolha uma imagem ou deixe que o Hibook gere uma.', 'error'))
+        .finally(() => {
+          submitBtn.disabled = false;
+        });
     }
-    if (prefill) {
-      const cut = (text, max) => (text.length <= max ? text : `${text.slice(0, max - 1).replace(/\s+\S*$/, '')}…`);
-      titleInput.value = cut(prefill.title ?? '', 200);
-      descriptionInput.value = cut(prefill.description ?? '', 2000);
-      pagesInput.value = prefill.pages ?? '';
-      edition.field('#book-authors').value = (prefill.authors ?? []).join(', ');
-      edition.field('#book-publisher').value = prefill.publisher ?? '';
-      edition.field('#book-year').value = prefill.year ?? '';
-      edition.field('#book-language').value = prefill.language ?? '';
-      edition.field('#book-isbn13').value = prefill.isbn13 ?? '';
-      edition.field('#book-isbn10').value = prefill.isbn10 ?? '';
-      edition.field('#book-categories').value = (prefill.categories ?? []).join(', ');
-      if (prefill.coverUrl) {
-        // Baixa a capa pelo servidor e a coloca no seletor: o envio ao Storage segue o fluxo normal.
-        submitBtn.disabled = true;
-        showFormMessage('Importando a capa…');
-        bookSearchService.importCover(prefill.coverUrl)
-          .then((file) => {
-            const transfer = new DataTransfer();
-            transfer.items.add(file);
-            container.querySelector('#book-cover').files = transfer.files;
-            container.querySelector('#book-cover').dispatchEvent(new Event('change'));
-            showFormMessage('');
-          })
-          .catch(() => showFormMessage('Não foi possível importar a capa automaticamente. Envie uma imagem manualmente.', 'error'))
-          .finally(() => { submitBtn.disabled = false; });
-      } else {
-        showFormMessage('Esta edição não tem capa disponível. Envie uma imagem manualmente.');
-      }
-    }
-    form.addEventListener('input', () => { duplicateAck = false; });
-    // Confere se a URL pública da capa abre (testa se o bucket está público).
-    function verifyPublicCover(url, title) {
-      const img = new Image();
+  }
 
-      img.onerror = () => {
+  const readMetadata = () => ({
+    authors: fields.authors.value,
+    publisher: fields.publisher.value,
+    published_year: fields.year.value,
+    language: fields.language.value,
+    isbn_10: fields.isbn10.value,
+    isbn_13: fields.isbn13.value,
+    categories: fields.categories.value.split(',').map((c) => c.trim()),
+    source: prefill?.sources?.[0] ?? null,
+    source_id: prefill ? String(prefill.id ?? '').split(':')[1] ?? null : null
+  });
+
+  const selectedListIds = () =>
+    [...container.querySelectorAll('#book-lists input[type="checkbox"]:checked')].map((checkbox) => checkbox.value);
+
+  if (onBack) $('#book-form-back').addEventListener('click', onBack);
+  $('#book-form-cancel').addEventListener('click', () => (onBack || onCancel)?.());
+
+  let duplicateAck = false;
+  form.addEventListener('input', () => {
+    duplicateAck = false;
+  });
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+
+    if (submitBtn.disabled) return;
+
+    const parsed = readTitleAndPages(fields.title, fields.pages);
+
+    if (parsed.error) {
+      showFormMessage(parsed.error, 'error');
+      if (parsed.field === fields.pages) $('#more-fields').open = true;
+      parsed.field.focus();
+      return;
+    }
+
+    let metadata;
+
+    try {
+      metadata = bookService.cleanMetadata(readMetadata());
+    } catch (error) {
+      $('#more-fields').open = true;
+      showFormMessage(error.message, 'error');
+      return;
+    }
+
+    if (isCreate && !duplicateAck) {
+      const duplicates = await bookService.findDuplicates({ ...metadata, title: parsed.title });
+
+      if (duplicates.length) {
+        duplicateAck = true;
         showFormMessage(
-          `Livro "${title}" salvo, mas a URL pública da capa não abriu. ` +
-            'Verifique se o bucket book-covers está público.',
+          `Você já tem "${duplicates[0].title}" na estante. Para adicionar mesmo assim, clique em "Adicionar à estante" novamente.`,
           'error'
         );
-      };
-
-      img.src = url;
+        return;
+      }
     }
 
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
+    showFormMessage('');
 
-      // Evita envio duplicado enquanto processa.
-      if (submitBtn.disabled) return;
+    try {
+      await withBusyButton(submitBtn, 'Salvando...', async () => {
+        if (isCreate) {
+          let coverFile = picker.getFile();
 
-      const file = picker.getFile();
-      const coverError = bookService.validateCover(file);
-
-      if (coverError) {
-        showFormMessage(coverError, 'error');
-        coverBtn.focus();
-        return;
-      }
-
-      const parsed = readTitleAndPages(titleInput, pagesInput);
-
-      if (parsed.error) {
-        showFormMessage(parsed.error, 'error');
-        parsed.field.focus();
-        return;
-      }
-
-      let metadata = null;
-      if (prefill) {
-        try {
-          metadata = bookService.cleanMetadata(edition.read());
-        } catch (error) {
-          showFormMessage(error.message, 'error');
-          return;
-        }
-        if (!duplicateAck) {
-          const duplicates = await bookService.findDuplicates({ ...metadata, title: parsed.title });
-          if (duplicates.length) {
-            duplicateAck = true;
-            showFormMessage(`Você já tem "${duplicates[0].title}" na biblioteca (mesma edição). Para cadastrar mesmo assim, clique em "Salvar livro" novamente.`, 'error');
-            return;
+          if (!coverFile) {
+            coverFile = await renderCoverFile({ title: parsed.title, authors: metadata.authors ?? '' });
           }
-        }
-      }
-      showFormMessage('');
 
-      try {
-        await withBusyButton(submitBtn, 'Salvando...', async () => {
-          const book = await bookService.createBook({
+          const created = await bookService.createBook({
             metadata,
             title: parsed.title,
-            description: descriptionInput.value,
+            description: fields.description.value,
             pagesCount: parsed.pages,
-            coverFile: file,
-            listId: listSelect.value || null
+            coverFile,
+            listIds: selectedListIds(),
+            readingStatus: $('#book-status').value || null,
+            isFavorite: $('#book-favorite').checked
           });
 
-          form.reset();
-          picker.reset();
-          showFormMessage(`Livro "${parsed.title}" cadastrado com sucesso!`, 'success');
-          verifyPublicCover(book.cover_url, parsed.title);
-
-          if (typeof onCreated === 'function') {
-            await onCreated(book);
-          }
-        });
-      } catch (error) {
-        console.error('Erro ao cadastrar livro:', error);
-        showFormMessage(error?.message || 'Não foi possível cadastrar o livro.', 'error');
-      }
-    });
-
-    titleInput.focus();
-  },
-
-  // ============================================================
-  // Formulário: Editar Livro
-  // book: livro com book_lists: [{ list_id }]
-  // lists: todas as listas do usuário (caixas de seleção)
-  // onSaved(livroAtualizado) e onCancel() definem para onde voltar
-  // ============================================================
-  renderEditBookForm(container, { book, lists = [], onSaved, onCancel } = {}) {
-    container.innerHTML = `
-      <div class="form-card">
-        <h3>Editar livro</h3>
-        <p class="form-subtitle">
-          Altere os dados, troque a capa ou escolha em quais listas o livro aparece.
-        </p>
-
-        <form id="edit-book-form" novalidate>
-
-          <div class="input-group">
-            <label for="book-cover-btn">Capa do livro</label>
-
-            <div class="cover-picker">
-              <div class="cover-preview" id="cover-preview"></div>
-
-              <div class="cover-actions">
-                <button type="button" class="btn btn-outline" id="book-cover-btn">
-                  <i data-lucide="image-plus" aria-hidden="true"></i>
-                  <span>Trocar imagem</span>
-                </button>
-
-                <button type="button" class="btn btn-outline" id="book-cover-clear" hidden>
-                  <i data-lucide="undo-2" aria-hidden="true"></i>
-                  <span>Desfazer troca</span>
-                </button>
-
-                <p class="field-hint">Opcional. JPG, PNG ou WebP, até 5 MB.</p>
-              </div>
-            </div>
-
-            <input type="file" id="book-cover" accept="image/jpeg,image/png,image/webp" hidden>
-          </div>
-
-          <div class="input-group">
-            <label for="book-title">Título *</label>
-            <input type="text" id="book-title" maxlength="200" autocomplete="off" required>
-          </div>
-
-          <div class="input-group">
-            <label for="book-description">Descrição</label>
-            <textarea id="book-description" rows="4" maxlength="2000"></textarea>
-          </div>
-
-          <div class="input-group">
-            <label for="book-pages">Quantidade de páginas</label>
-            <input type="number" id="book-pages" min="1" step="1" inputmode="numeric">
-          </div>
-
-          <div class="input-group">
-            <span class="field-label">Listas</span>
-            <div class="check-list" id="book-lists"></div>
-          </div>
-
-          <p class="form-message" id="edit-book-message" role="status"></p>
-
-          <div class="form-actions">
-            <button type="button" class="btn btn-outline" id="edit-book-cancel">Cancelar</button>
-
-            <button type="submit" class="btn btn-primary" id="edit-book-submit">
-              <i data-lucide="save" aria-hidden="true"></i>
-              <span>Salvar alterações</span>
-            </button>
-          </div>
-        </form>
-      </div>
-    `;
-
-    const form = container.querySelector('#edit-book-form');
-    const titleInput = container.querySelector('#book-title');
-    const descriptionInput = container.querySelector('#book-description');
-    const pagesInput = container.querySelector('#book-pages');
-    const listsBox = container.querySelector('#book-lists');
-    const submitBtn = container.querySelector('#edit-book-submit');
-    const messageEl = container.querySelector('#edit-book-message');
-    const showFormMessage = (text, tone) => setMessage(messageEl, text, tone);
-
-    // Valores atuais (atribuídos por .value, nunca por HTML).
-    titleInput.value = book.title ?? '';
-    descriptionInput.value = book.description ?? '';
-    pagesInput.value = book.pages_count ?? '';
-
-    const bookListIds = new Set((book.book_lists ?? []).map((link) => link.list_id));
-
-    if (lists.length === 0) {
-      const hint = document.createElement('p');
-      hint.className = 'field-hint';
-      hint.textContent = 'Você ainda não criou nenhuma lista.';
-      listsBox.appendChild(hint);
-    }
-
-    lists.forEach((list) => {
-      const label = document.createElement('label');
-      label.className = 'check-item';
-
-      const checkbox = document.createElement('input');
-      checkbox.type = 'checkbox';
-      checkbox.value = list.id;
-      checkbox.checked = bookListIds.has(list.id);
-
-      const nameSpan = document.createElement('span');
-      nameSpan.textContent = list.name;
-
-      label.append(checkbox, nameSpan);
-      listsBox.appendChild(label);
-    });
-
-    const picker = setupCoverPicker({
-      coverInput: container.querySelector('#book-cover'),
-      coverBtn: container.querySelector('#book-cover-btn'),
-      clearBtn: container.querySelector('#book-cover-clear'),
-      preview: container.querySelector('#cover-preview'),
-      initialUrl: book.cover_url,
-      onError: (text) => showFormMessage(text, 'error')
-    });
-
-    container.querySelector('#edit-book-cancel').addEventListener('click', () => {
-      if (typeof onCancel === 'function') {
-        onCancel();
-      }
-    });
-
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-
-      // Evita envio duplicado enquanto processa.
-      if (submitBtn.disabled) return;
-
-      const parsed = readTitleAndPages(titleInput, pagesInput);
-
-      if (parsed.error) {
-        showFormMessage(parsed.error, 'error');
-        parsed.field.focus();
-        return;
-      }
-
-      const listIds = [...listsBox.querySelectorAll('input[type="checkbox"]:checked')].map(
-        (checkbox) => checkbox.value
-      );
-
-      showFormMessage('');
-
-      try {
-        await withBusyButton(submitBtn, 'Salvando...', async () => {
-          const updatedBook = await bookService.updateBook({
+          await onCreated?.(created);
+        } else {
+          const updated = await bookService.updateBook({
             book,
             title: parsed.title,
-            description: descriptionInput.value,
+            description: fields.description.value,
             pagesCount: parsed.pages,
             coverFile: picker.getFile(),
-            listIds
+            listIds: selectedListIds(),
+            metadata
           });
 
-          if (typeof onSaved === 'function') {
-            await onSaved(updatedBook);
-          }
-        });
-      } catch (error) {
-        console.error('Erro ao editar livro:', error);
-        showFormMessage(error?.message || 'Não foi possível salvar as alterações.', 'error');
-      }
-    });
+          await onSaved?.(updated);
+        }
+      });
+    } catch (error) {
+      console.error('Erro ao salvar livro:', error);
+      showFormMessage(error?.message || 'Não foi possível salvar o livro.', 'error');
+    }
+  });
 
-    titleInput.focus();
+  fields.title.focus();
+}
+
+export const formView = {
+  // Formulário de nova lista (usado dentro de uma janela). onCreated(lista) atualiza a barra lateral.
+  renderCreateListForm(container, onCreated, nextPosition = null) {
+    container.innerHTML = `
+      <div class="input-group">
+        <label for="list-name">Nome da lista</label>
+        <input type="text" id="list-name" maxlength="60" placeholder="Ex.: Ficção científica" autocomplete="off" required>
+      </div>
+      <p class="form-message" id="create-list-message" role="status"></p>
+    `;
+
+    return {
+      input: container.querySelector('#list-name'),
+      async submit() {
+        const input = container.querySelector('#list-name');
+        const messageEl = container.querySelector('#create-list-message');
+        const name = input.value.trim();
+
+        if (!name) {
+          setMessage(messageEl, 'Informe o nome da lista.', 'error');
+          input.focus();
+          return null;
+        }
+
+        try {
+          const list = await listService.createList(name, nextPosition);
+          await onCreated?.(list);
+          return list;
+        } catch (error) {
+          console.error('Erro ao criar lista:', error);
+          setMessage(messageEl, error?.message || 'Não foi possível criar a lista.', 'error');
+          input.focus();
+          return null;
+        }
+      }
+    };
+  },
+
+  // lists, prefill (edição da busca), onBack, onCreated(livro), onCancel
+  renderCreateBookForm(container, options = {}) {
+    renderBookForm(container, { ...options, mode: 'create' });
+  },
+
+  // book (com book_lists), lists, onSaved(livro), onCancel
+  renderEditBookForm(container, options = {}) {
+    renderBookForm(container, { ...options, mode: 'edit' });
   }
 };

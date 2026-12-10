@@ -1,56 +1,101 @@
-# 📚 HiBook
+# hibook
 
-> Uma aplicação web moderna e minimalista para a gestão de bibliotecas pessoais, inspirada no design fluido e visual do Pinterest.
+Minha biblioteca virtual pessoal. O Hibook é um projeto meu, que eu desenvolvo para organizar as minhas leituras: cadastrar os livros que tenho e os que quero ler, separar tudo em listas, acompanhar o progresso e guardar o que achei de cada um.
 
-🔗 **Acesse a aplicação online:** [hibook.vercel.app](https://hibook.vercel.app)
+🔗 **Acesse:** [hibook.vercel.app](https://hibook.vercel.app)
 
-> ⚠️ **Aviso Importante / Project Status:**
-> O **HiBook** encontra-se atualmente em **fase de testes e desenvolvimento ativo**. Por se tratar de um projeto em constante evolução, o repositório passará por frequentes refatorações e ajustes, incluindo a **reorganização da arquitetura de pastas, padronização e otimização da estrutura de código, além do aprimoramento no gerenciamento de chaves sigilosas e variáveis de ambiente (env)**.
+> O Hibook está em desenvolvimento ativo. Novas funções e ajustes entram com frequência.
 
----
-
-## 🚀 Sobre o Projeto
-
-O **HiBook** foi desenvolvido para proporcionar uma experiência imersiva e organizada na catalogação de leituras. Com uma interface inspirada no feed do Pinterest, o sistema permite que o usuário gerencie sua estante pessoal de forma prática, acompanhando títulos, autores, capas e status de leitura. 
-
-O projeto foca em alta performance e leveza, construído totalmente sem frameworks pesados de frontend, priorizando a modularidade e o domínio de tecnologias nativas.
+![Identidade visual do Hibook](docs/identidade-visual.png)
 
 ---
 
-## 🛠️ Tecnologias Utilizadas
+## Identidade visual
 
-Este projeto foi construído utilizando as seguintes tecnologias e ferramentas:
+- **Logotipo:** wordmark `hibook` em sans geométrica arredondada. O "i" virou um livro inclinado na cor de destaque, como um volume encostado na estante.
+- **Tipografia:** [Outfit](https://fonts.google.com/specimen/Outfit) nos títulos e [Inter](https://fonts.google.com/specimen/Inter) nos textos. As duas ficam hospedadas no próprio projeto (`public/fonts`), sem depender de serviços externos.
+- **Temas:** escuro (quase preto) e claro (branco com preto), além do modo automático, que segue o sistema.
+- **Cor de destaque:** escolhida pelo usuário em **Configurações › Aparência**. São oito opções em tons pastel fortes: azul, vermelho, verde, amarelo, roxo, rosa, laranja e ciano.
+- **Ícones:** [Lucide](https://lucide.dev).
 
-* **Frontend:** 
-  * `HTML5` & `CSS3` (Estilização customizada e responsiva)
-  * `Vanilla JavaScript` (ES6+ modular)
-  * `Lucide Icons` (Ícones minimalistas)
-* **Backend & Banco de Dados:** 
-  * `Supabase` (Backend-as-a-Service)
-  * `PostgreSQL` (Modelagem relacional e persistência de dados)
-* **Hospedagem & Deploy:**
-  * `Vercel` (Deploy contínuo e alta disponibilidade)
+## Funcionalidades
 
+- **Conta própria:** cadastro, login e recuperação de senha com o Supabase Auth. Cada usuário vê apenas os próprios livros.
+- **Estante:** grade de capas com busca, filtros (lendo, quero ler, lidos, abandonados, favoritos) e ordenação. A faixa "Continuar lendo" mostra os livros em andamento.
+- **Adicionar livro:** busca por título, autor ou ISBN, com dados e capa preenchidos automaticamente. Também dá para cadastrar manualmente; sem imagem, o Hibook gera uma capa com o título.
+- **Situação de leitura:** quero ler, lendo, lido ou abandonado, com datas de início e fim.
+- **Favoritos, avaliação e resenha pessoal** em cada livro.
+- **Progresso de leitura** por página, com barra na capa.
+- **Anotações** por livro e referências externas (Wikipédia, vídeos e resenhas).
+- **Listas personalizadas** no menu lateral:
+  - cada lista abre e fecha com uma seta e mostra os livros dela;
+  - a ordem das listas pode ser mudada arrastando (mouse, toque ou teclado com Alt + setas) e fica salva na conta.
+- **Responsivo:** no celular o menu vira gaveta e aparece uma barra de navegação inferior.
 
----
+## Tecnologias
 
-## ✨ Funcionalidades
+- **Front-end:** HTML, CSS e JavaScript puro (ES modules), sem framework e sem bundler.
+- **Back-end:** [Supabase](https://supabase.com) (PostgreSQL, Auth, Storage e políticas RLS).
+- **Funções serverless:** pasta `api/` na Vercel (busca de livros, proxy de capas e referências).
+- **Hospedagem:** [Vercel](https://vercel.com), com deploy automático a cada push na branch `master`.
 
-* **Autenticação de Usuários:** Sistema seguro de cadastro e login integrado ao Supabase Auth.
-* **CRUD Completo de Livros:** Adicione novos livros, edite informações, altere o status de leitura e remova itens da sua estante.
-* **Interface Estilo Pinterest:** Visualização em cartões (cards) fluídos e responsivos para melhor apreciação das capas e detalhes das obras.
-* **Filtros e Organização:** Ferramentas para navegar facilmente pela sua biblioteca pessoal.
-
----
-
-## 📁 Estrutura de Diretórios (Em Refatoração)
+## Estrutura
 
 ```text
 hibook/
-├── src/
-│   ├── assets/       # Imagens e recursos visuais
-│   ├── css/          # Folhas de estilo modulares
-│   ├── js/           # Scripts divididos por responsabilidade (API, UI, Auth)
-│   └── views/        # Componentes e páginas da aplicação
-├── index.html        # Ponto de entrada principal
-└── README.md         # Documentação do projeto
+├── api/                     # Funções serverless (Vercel)
+├── docs/                    # Imagens da documentação
+├── public/                  # Site estático
+│   ├── app.js               # Navegação e orquestração das telas
+│   ├── index.html
+│   ├── css/                 # variables.css (tokens), hibook.css (identidade) e demais estilos
+│   ├── fonts/               # Outfit e Inter (licença OFL)
+│   ├── img/                 # Favicon e ícones
+│   └── js/
+│       ├── config/          # Cliente Supabase (env.js é gerado e não vai para o Git)
+│       ├── services/        # Acesso a dados (livros, listas, notas, tema...)
+│       └── views/           # Componentes de interface
+├── scripts/                 # Geração do env.js e testes
+├── supabase/migrations/     # Alterações do banco (todas aditivas)
+├── tests/
+└── vercel.json              # Build, cabeçalhos de segurança e CSP
+```
+
+## Rodando localmente
+
+Requisitos: Node 18 ou superior e um projeto no Supabase.
+
+1. Crie um arquivo `.env` na raiz:
+
+   ```env
+   SUPABASE_URL=https://SEU-PROJETO.supabase.co
+   SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+   ```
+
+2. Rode:
+
+   ```bash
+   npm run start   # gera public/js/config/env.js e serve a pasta public
+   npm run local   # alternativa com as funções da pasta api/ (vercel dev)
+   npm test        # testes
+   ```
+
+Variáveis opcionais, usadas pelas funções da pasta `api/`: `GOOGLE_BOOKS_API_KEY`, `YOUTUBE_API_KEY`, `BRAVE_SEARCH_API_KEY` e `CONTACT_EMAIL`.
+
+## Banco de dados
+
+As migrações ficam em `supabase/migrations/` e devem ser aplicadas em ordem, no **SQL Editor** do Supabase:
+
+1. `20260110000000_book_metadata.sql`: metadados bibliográficos dos livros.
+2. `20261210000000_hibook_v2.sql`: ordem das listas (`lists.position` e a função `reorder_lists`), situação de leitura, datas, favoritos e resenha.
+
+As duas são **aditivas**: só criam colunas, índices e funções, sem apagar nem alterar dados existentes, e podem ser executadas mais de uma vez com segurança. Enquanto a segunda não for aplicada, o app continua funcionando normalmente; só ficam indisponíveis as funções que dependem dela (reordenar listas, situação, favoritos e resenha), com um aviso explicando o motivo.
+
+## Licenças
+
+- Código: ISC.
+- Fontes Outfit e Inter: SIL Open Font License (arquivos em `public/fonts`).
+
+---
+
+Feito por [Igor](https://github.com/devigorll).
