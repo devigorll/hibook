@@ -36,6 +36,11 @@ Minha biblioteca virtual pessoal. O Hibook é um projeto meu, que eu desenvolvo 
 - **Situação de leitura:** quero ler, lendo, lido ou abandonado, com datas de início e fim.
 - **Favoritos, avaliação e resenha pessoal** em cada livro.
 - **Progresso de leitura** por página, com barra na capa.
+- **Minha leitura** (menu lateral e barra inferior):
+  - **Meta anual:** escolha quantos livros quer ler no ano e veja quanto falta, se está à frente ou atrás do ritmo e quantos dias por livro precisa para chegar lá. Uma faixa no topo da estante mostra o andamento.
+  - **Sessões e sequência:** ao atualizar a página atual de um livro, a leitura do dia é registrada sozinha. Em **Registrar leitura** dá para anotar também os minutos e o dia. A sequência de dias lendo e um calendário das últimas semanas ficam no topo; chegando à última página, o livro passa a "Lido" com a data de término.
+  - **Estatísticas:** páginas e livros por mês, páginas por dia de leitura, páginas por hora, dias por livro, nota média, gêneros e autores favoritos, com seleção de ano.
+  - **Retrospectiva do ano:** "Seu ano em livros" vira uma imagem (stories ou post) para baixar ou compartilhar, gerada no navegador.
 - **Anotações** por livro e referências externas (Wikipédia, vídeos e resenhas).
 - **Listas personalizadas** no menu lateral:
   - cada lista abre e fecha com uma seta e mostra os livros dela;
@@ -110,6 +115,8 @@ As migrações ficam em `supabase/migrations/` e devem ser aplicadas em ordem, n
 1. `20260110000000_book_metadata.sql`: metadados bibliográficos dos livros.
 2. `20261210000000_hibook_v2.sql`: ordem das listas (`lists.position` e a função `reorder_lists`), situação de leitura, datas, favoritos e resenha.
 3. `20261216000000_spine_image.sql`: foto da lombada (`books.spine_path` e `books.spine_url`), usada no Modo Estante. Os catálogos do cadastro (Google Books e Open Library) só oferecem a capa da frente, então a lombada real vem de uma foto enviada pelo usuário, guardada no mesmo bucket das capas.
+
+4. `20261217000000_reading_goals_sessions.sql`: meta de leitura anual (`reading_goals`) e sessões de leitura (`reading_sessions`), usadas em **Minha leitura**. Cria só tabelas novas, com RLS para cada usuário ver apenas os próprios dados.
 
 Todas são **aditivas**: só criam colunas, índices e funções, sem apagar nem alterar dados existentes, e podem ser executadas mais de uma vez com segurança. Enquanto uma delas não for aplicada, o app continua funcionando normalmente; só ficam indisponíveis as funções que dependem dela (por exemplo, reordenar listas ou a foto da lombada), com um aviso explicando o motivo.
 

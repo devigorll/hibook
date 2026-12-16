@@ -11,7 +11,7 @@
     "build": "node scripts/generate-env.mjs && node scripts/generate-sw-manifest.mjs",
     "start": "npm run build && npx serve public",
     "local": "npm run build && npx vercel dev",
-    "test": "node --test scripts/generate-env.test.mjs tests/search_api.test.mjs tests/spine_color.test.mjs tests/shelf_motion.test.mjs tests/shelf_layout.test.mjs tests/pwa.test.mjs"
+    "test": "node --test scripts/generate-env.test.mjs tests/search_api.test.mjs tests/spine_color.test.mjs tests/shelf_motion.test.mjs tests/shelf_layout.test.mjs tests/reading_stats.test.mjs tests/pwa.test.mjs"
   },
   "license": "ISC"
 }

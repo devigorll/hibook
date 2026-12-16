@@ -64,6 +64,7 @@
   <link rel="stylesheet" href="./css/book_search.css">
   <link rel="stylesheet" href="./css/hibook.css">
   <link rel="stylesheet" href="./css/shelf.css">
+  <link rel="stylesheet" href="./css/stats.css">
   <link rel="stylesheet" href="./css/pwa.css">
 
   <!-- Ícones (versão fixa para o projeto não quebrar em atualizações) -->
@@ -103,6 +104,12 @@
             <button type="button" class="menu-item active" data-view="gallery" aria-current="page">
               <i data-lucide="library-big" aria-hidden="true"></i>
               <span class="menu-text">Minha estante</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="menu-item" data-view="reading">
+              <i data-lucide="chart-column" aria-hidden="true"></i>
+              <span class="menu-text">Minha leitura</span>
             </button>
           </li>
         </ul>
@@ -178,8 +185,8 @@
       <button type="button" class="bottom-nav-add" data-view="create-book" aria-label="Adicionar livro">
         <i data-lucide="plus" aria-hidden="true"></i>
       </button>
-      <button type="button" class="bottom-nav-item" data-action="new-list">
-        <i data-lucide="folder-plus" aria-hidden="true"></i><span>Nova lista</span>
+      <button type="button" class="bottom-nav-item" data-view="reading">
+        <i data-lucide="chart-column" aria-hidden="true"></i><span>Leitura</span>
       </button>
       <button type="button" class="bottom-nav-item" data-view="settings">
         <i data-lucide="settings-2" aria-hidden="true"></i><span>Ajustes</span>

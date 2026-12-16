@@ -491,7 +491,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       book,
       listNames: bookListNames,
       onRate: (targetBook, rating) => bookService.setRating(targetBook.id, rating),
-      onSaveProgress: (targetBook, page) => bookService.setCurrentPage(targetBook, page),
+      onSaveProgress: (targetBook, page) => saveProgress(targetBook, page),
       onSetStatus: (targetBook, state) => bookService.setReadingState(targetBook, state),
       onToggleFavorite: (targetBook, value) => bookService.setFavorite(targetBook.id, value),
       onSaveReview: (targetBook, text) => bookService.setReview(targetBook.id, text),
@@ -585,6 +585,162 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // ============================================================
+  // PARTE 3B: LEITURA (sessões, meta anual e estatísticas)
+  // ============================================================
+  // Carregado sob demanda: sem ele (ou sem a migração), o resto do app segue igual.
+  let readingServicePromise = null;
+
+  function getReadingService() {
+    readingServicePromise ??= import('./js/services/reading_service.js')
+      .then((module) => module.readingService)
+      .catch((error) => {
+        console.error('Falha ao carregar js/services/reading_service.js:', error);
+        readingServicePromise = null;
+        return null;
+      });
+    return readingServicePromise;
+  }
+
+  // Salva a página atual e, se ela avançou, registra a leitura do dia (sequência e estatísticas).
+  // Ao chegar à última página, o livro passa a "Lido" com a data de término (conta na meta do ano).
+  async function saveProgress(book, page, { minutes = null, date = null } = {}) {
+    const previous = Number(book.current_page) || 0;
+    let updated = await bookService.setCurrentPage(book, page);
+    const reached = Number(updated.current_page) || 0;
+    const readingService = await getReadingService();
+
+    if (readingService) {
+      if (minutes || date) {
+        if (reached > previous || minutes) {
+          await readingService.logSession({
+            bookId: book.id,
+            pages: Math.max(reached - previous, 0),
+            minutes: minutes || null,
+            startPage: previous,
+            endPage: reached,
+            readOn: date || null
+          });
+        }
+      } else {
+        await readingService.logProgress(book.id, previous, reached);
+      }
+    }
+
+    const total = Number(updated.pages_count) || 0;
+    if (total > 0 && reached >= total && previous < total && updated.reading_status !== 'read') {
+      try {
+        updated = await bookService.setReadingState(updated, {
+          status: 'read',
+          startedAt: updated.started_at ?? '',
+          finishedAt: date || ''
+        });
+      } catch (error) {
+        console.warn('Não foi possível marcar o livro como lido:', error);
+      }
+    }
+
+    booksCache = null;
+    return updated;
+  }
+
+  async function showReading() {
+    const token = beginView();
+
+    lastView = { type: 'reading' };
+    selectedListId = null;
+    setTitle('Minha leitura');
+    markActiveList();
+
+    const readingService = await getReadingService();
+    let statsView = null;
+
+    try {
+      ({ statsView } = await import('./js/views/stats_view.js'));
+    } catch (error) {
+      console.error('Falha ao carregar js/views/stats_view.js:', error);
+    }
+
+    if (token !== viewToken) return;
+
+    if (!statsView || !readingService) {
+      showUnavailable('as estatísticas', 'js/views/stats_view.js');
+      return;
+    }
+
+    await statsView.render(contentArea, {
+      readingService,
+      loadBooks: async () => {
+        booksCache = await bookService.getBooks();
+        return booksCache;
+      },
+      logReading: async (book, { page, minutes, date }) => {
+        const current = Number(book.current_page) || 0;
+        const wanted = page === '' ? current : Number(page);
+        const minuteCount = minutes === '' ? null : Number(minutes);
+
+        if (!Number.isInteger(wanted) || wanted < 0) {
+          throw new Error('Informe um número de página válido.');
+        }
+        if (wanted < current) {
+          throw new Error(`Você já estava na página ${current}. Para voltar, ajuste o progresso nos detalhes do livro.`);
+        }
+        if (wanted === current && !minuteCount) {
+          throw new Error('Informe a página em que parou ou quantos minutos leu.');
+        }
+        if (minuteCount !== null && (!Number.isInteger(minuteCount) || minuteCount < 1 || minuteCount > 1440)) {
+          throw new Error('Os minutos devem ser um número de 1 a 1440.');
+        }
+
+        const updated = wanted > current
+          ? await saveProgress(book, wanted, { minutes: minuteCount, date: date || localDate() })
+          : (await readingService.logSession({ bookId: book.id, pages: 0, minutes: minuteCount, readOn: date || null }), book);
+
+        sidebarListsApi?.invalidate();
+        const done = updated.reading_status === 'read' && book.reading_status !== 'read';
+        return {
+          message: done
+            ? `"${book.title}" concluído! Mais um para a meta.`
+            : wanted > current
+              ? `Leitura registrada: +${wanted - current} ${wanted - current === 1 ? 'página' : 'páginas'}.`
+              : `Leitura registrada: ${minuteCount} min.`
+        };
+      },
+      confirm: (options) => (modalView ? modalView.confirm(options) : Promise.resolve(window.confirm(options.message))),
+      notify: (text, tone = 'error') => showNotice(text, tone),
+      refreshIcons,
+      isCurrent: () => token === viewToken
+    });
+  }
+
+  function localDate() {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  }
+
+  // Faixa da meta anual no topo da estante (só quando a migração de leitura existe).
+  async function mountGoalBanner(token) {
+    try {
+      const [readingService, { createGoalBanner }] = await Promise.all([
+        getReadingService(),
+        import('./js/views/stats_view.js')
+      ]);
+      if (!readingService || token !== viewToken || !booksCache) return;
+
+      const data = await readingService.load();
+      if (token !== viewToken) return;
+
+      const banner = createGoalBanner({ books: booksCache, data, onOpen: () => openView('reading') });
+      const page = contentArea.querySelector('.library');
+      if (!banner || !page) return;
+
+      page.prepend(banner);
+      refreshIcons();
+    } catch (error) {
+      console.warn('Faixa da meta indisponível:', error);
+    }
+  }
+
+  // ============================================================
   // PARTE 4: TELAS E NAVEGAÇÃO
   // ============================================================
   // Telas de autenticação ocupam a tela toda: sem menu lateral e sem cabeçalho.
@@ -635,6 +791,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         action: { label: 'Adicionar livro', icon: 'plus', onClick: () => openView('create-book') }
       }
     });
+
+    mountGoalBanner(token);
   }
 
   function markActiveList() {
@@ -875,6 +1033,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const VIEWS = {
     gallery: showGallery,
     'create-book': showCreateBook,
+    reading: showReading,
     settings: showSettings
   };
 
