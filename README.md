@@ -48,6 +48,7 @@ Minha biblioteca virtual pessoal. O Hibook é um projeto meu, que eu desenvolvo 
   - **Sessões e sequência:** ao atualizar a página atual de um livro, a leitura do dia é registrada sozinha. Em **Registrar leitura** dá para anotar também os minutos e o dia. A sequência de dias lendo e um calendário das últimas semanas ficam no topo; chegando à última página, o livro passa a "Lido" com a data de término.
   - **Estatísticas:** páginas e livros por mês, páginas por dia de leitura, páginas por hora, dias por livro, nota média, gêneros e autores favoritos, com seleção de ano.
   - **Retrospectiva do ano:** "Seu ano em livros" vira uma imagem (stories ou post) para baixar ou compartilhar, gerada no navegador.
+- **Citações favoritas:** guarde trechos marcantes de cada livro, com a página (aba **Citações** nos detalhes do livro; a página atual da leitura já vem sugerida). A tela **Citações** do menu reúne as de todos os livros, com busca por trecho, livro ou autor, e um botão para copiar a citação já com a fonte.
 - **Anotações** por livro e referências externas (Wikipédia, vídeos e resenhas).
 - **Listas personalizadas** no menu lateral:
   - cada lista abre e fecha com uma seta e mostra os livros dela;

@@ -1,6 +1,6 @@
 // Janela de detalhes do livro.
 // Topo: capa, título, autor, dados da edição, listas, situação e favorito.
-// Abas: Minha leitura (situação, datas, avaliação, progresso, resenha) · Sobre · Anotações · Referências.
+// Abas: Minha leitura (situação, datas, avaliação, progresso, resenha) · Sobre · Citações · Anotações · Referências.
 // Quem salva no banco são as funções recebidas; esta view só cuida da interface.
 
 import { createDialog } from './modal_view.js';
@@ -17,6 +17,7 @@ const DESCRIPTION_COLLAPSE_LIMIT = 420;
 const TABS = [
   { id: 'reading', label: 'Minha leitura' },
   { id: 'about', label: 'Sobre' },
+  { id: 'quotes', label: 'Citações' },
   { id: 'notes', label: 'Anotações' },
   { id: 'refs', label: 'Referências' }
 ];
@@ -41,7 +42,7 @@ export const bookDetailsView = {
   // Callbacks (todos retornam Promise com o livro atualizado, exceto onEdit/onDelete/onClose):
   //   onRate(livro, nota), onSaveProgress(livro, pagina)
   //   onSetStatus(livro, { status, startedAt, finishedAt }), onToggleFavorite(livro, bool), onSaveReview(livro, texto)
-  //   notesApi: { list, create, update, remove }, confirmDelete(opcoes)
+  //   notesApi e quotesApi: { list, create, update, remove }, confirmDelete(opcoes)
   //   onEdit(livro), onDelete(livro), onClose({ changed })
   open({
     book,
@@ -52,6 +53,8 @@ export const bookDetailsView = {
     onToggleFavorite,
     onSaveReview,
     notesApi,
+    quotesApi,
+    initialTab = 'reading',
     confirmDelete,
     onEdit,
     onDelete,
@@ -437,6 +440,39 @@ export const bookDetailsView = {
       }
     });
 
+    // ---------- Citações ----------
+    builders.set('quotes', (panel) => {
+      if (!quotesApi) {
+        panel.appendChild(el('p', 'field-hint', 'Citações indisponíveis no momento.'));
+        return;
+      }
+
+      panel.appendChild(el('p', 'field-hint', 'Carregando…'));
+
+      import('./quotes_view.js')
+        .then(({ quotesView }) => {
+          const section = quotesView.createSection({
+            book,
+            confirmDelete,
+            onChange: () => {
+              hasChanges = true;
+            },
+            api: {
+              list: () => quotesApi.list(book),
+              create: (data) => quotesApi.create(book, data),
+              update: (quote, data) => quotesApi.update(book, quote, data),
+              remove: (quote) => quotesApi.remove(quote)
+            }
+          });
+          panel.replaceChildren(section.element);
+          refreshIcons();
+        })
+        .catch((error) => {
+          console.error('Não foi possível carregar as citações:', error);
+          panel.replaceChildren(el('p', 'field-hint', 'Não foi possível carregar as citações.'));
+        });
+    });
+
     // ---------- Anotações ----------
     builders.set('notes', (panel) => {
       if (!notesApi) {
@@ -535,7 +571,7 @@ export const bookDetailsView = {
       }
     });
 
-    selectTab('reading');
+    selectTab(TABS.some((tab) => tab.id === initialTab) ? initialTab : 'reading');
     dialog.showModal();
     refreshIcons();
     $('[data-action="close"]').focus();
