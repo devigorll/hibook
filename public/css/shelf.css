@@ -71,7 +71,8 @@ html:has(.shelf) {
   }
 }
 
-.view-toggle {
+.view-toggle,
+.shelf-switch {
   display: inline-flex;
   flex-shrink: 0;
   gap: 2px;
@@ -81,7 +82,8 @@ html:has(.shelf) {
   background: var(--card-bg);
 }
 
-.view-toggle button {
+.view-toggle button,
+.shelf-switch button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -98,11 +100,13 @@ html:has(.shelf) {
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.view-toggle button:hover {
+.view-toggle button:hover,
+.shelf-switch button:hover {
   color: var(--text-strong);
 }
 
-.view-toggle button.is-active {
+.view-toggle button.is-active,
+.shelf-switch button.is-active {
   background: var(--surface-active);
   color: var(--text-strong);
 }
@@ -116,7 +120,8 @@ html:has(.shelf) {
   height: 16px;
 }
 
-.view-toggle button:focus-visible {
+.view-toggle button:focus-visible,
+.shelf-switch button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -215,7 +220,7 @@ html:has(.shelf) {
   gap: 2px;
   width: max-content;
   min-width: 100%;
-  height: var(--shelf-h);
+  height: var(--row-h, var(--shelf-h));
   padding: 0 clamp(20px, 4vw, 44px);
 }
 
@@ -292,7 +297,7 @@ html:has(.shelf) {
   pointer-events: none;
 }
 
-.shelf.fits .shelf-nav,
+.shelf-frame.fits .shelf-nav,
 .shelf.fits .shelf-meter {
   display: none;
 }
@@ -528,7 +533,7 @@ html:has(.shelf) {
   justify-content: space-between;
   gap: 0.9em;
   font-family: var(--font-display);
-  font-size: clamp(9.5px, calc(var(--w) * var(--spine-scale) * 0.32px), 15px);
+  font-size: clamp(9.5px, calc(var(--w) * var(--spine-scale) * 0.32px), 16px);
   line-height: 1.05;
   writing-mode: vertical-rl;
 }
@@ -568,17 +573,50 @@ html:has(.shelf) {
   opacity: 0.78;
 }
 
-/* Marcador dos livros em leitura */
-.spine-bookmark {
+/* Fita marcadora dos livros em leitura: sai do topo e desce até o ponto da leitura (--p) */
+.spine-ribbon {
   position: absolute;
-  z-index: -1;
-  top: -18px;
-  left: 28%;
-  width: max(6px, 24%);
-  height: 30px;
-  border-radius: 2px 2px 0 0;
-  background: var(--accent);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 1px 2px rgba(0, 0, 0, 0.25);
+  z-index: 4;
+  top: -12px;
+  right: 17%;
+  width: max(4px, 13%);
+  height: calc(12px + var(--p, 0) * 100%);
+  min-height: 18px;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.22), rgba(255, 255, 255, 0.12) 45%, rgba(0, 0, 0, 0.22)),
+    var(--accent);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 5px), 0 100%);
+  transform-origin: 50% 0;
+  animation: ribbon-in 0.9s var(--ease-out) 0.35s backwards;
+  pointer-events: none;
+}
+
+@keyframes ribbon-in {
+  from { transform: scaleY(0.15); }
+}
+
+/* Marcas de uso nos livros lidos: vincos de abertura e bordas gastas (posições por livro) */
+.spine-wear {
+  --wear: rgba(255, 255, 255, 0.16);
+  --rub: rgba(255, 255, 255, 0.1);
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background:
+    linear-gradient(var(--wear), transparent) var(--c1x) var(--c1y) / 1px var(--c1h) no-repeat,
+    linear-gradient(transparent, var(--wear) 40%, transparent) var(--c2x) var(--c2y) / 1px var(--c2h) no-repeat,
+    linear-gradient(180deg, var(--rub), transparent 2.5%, transparent 97.5%, var(--rub)),
+    radial-gradient(70% 22% at 50% 52%, rgba(255, 255, 255, 0.035), transparent);
+  pointer-events: none;
+}
+
+.is-light .spine-wear {
+  --wear: rgba(0, 0, 0, 0.13);
+  --rub: rgba(0, 0, 0, 0.07);
+}
+
+.has-photo .spine-wear {
+  display: none;
 }
 
 /* Cursor sobre a lombada: o livro sobe um pouco, como quando é puxado com o dedo */
@@ -906,6 +944,16 @@ html:has(.shelf) {
   }
 }
 
+/* Com várias prateleiras o móvel fica alto: o painel acompanha a rolagem */
+@container shelf-area (min-width: 1080px) {
+  .shelf:has(.shelf-case.is-grouped) .shelf-panel {
+    position: sticky;
+    top: 16px;
+    align-self: start;
+    max-height: calc(100vh - 32px);
+  }
+}
+
 /* Monitores grandes e ultrawide: estante mais alta e livros maiores */
 @container shelf-area (min-width: 1500px) {
   .shelf {
@@ -926,6 +974,189 @@ html:has(.shelf) {
   .shelf {
     --shelf-h: clamp(340px, 48vh, 460px);
     --spine-scale: 1.3;
+  }
+}
+
+/* ---------- Livros deitados, empilhados entre os que estão em pé ---------- */
+.spine-stack {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column-reverse;
+  align-items: center;
+  height: 100%;
+  padding: 0 7px;
+}
+
+.spine.is-lying {
+  left: var(--sx, 0px);
+  width: calc(var(--h) * var(--row-h, var(--shelf-h)));
+  height: calc(var(--w) * var(--spine-scale) * 1px);
+}
+
+/* Um único transform (o livro gira 90°); os estados só mudam quanto ele "sai" da pilha. */
+.shelf .spine.is-lying .spine-body {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--w) * var(--spine-scale) * 1px);
+  height: calc(var(--h) * var(--row-h, var(--shelf-h)));
+  transform-origin: 50% 50%;
+  transform: translate(calc(-50% + var(--pull, 0px)), -50%) rotate(-90deg);
+  transition: transform 0.4s var(--ease-out);
+  animation: none;
+}
+
+.spine.is-lying .spine-body::after {
+  display: none;
+}
+
+.spine.is-lying.is-returning .spine-body {
+  animation: none;
+}
+
+.spine.is-lying.is-selected { --pull: 5px; }
+
+@media (hover: hover) {
+  .spine.is-lying:hover { --pull: 9px; }
+}
+
+.spine.is-lying:focus-visible { --pull: 9px; }
+.shelf-track.is-dragging .spine.is-lying { --pull: 0px; }
+
+/* ---------- Cabeçalho da estante e prateleiras por situação ---------- */
+.shelf-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.shelf-share {
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 14px;
+  font-size: 0.85rem;
+}
+
+.shelf-share svg {
+  width: 16px;
+  height: 16px;
+}
+
+.shelf-unit {
+  position: relative;
+}
+
+.shelf-label {
+  position: absolute;
+  top: 10px;
+  left: clamp(20px, 4vw, 44px);
+  z-index: 4;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+.shelf-label small {
+  color: var(--text-muted);
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+/* Várias prateleiras formam um só móvel: um contorno, tábuas entre elas */
+.shelf-case.is-grouped {
+  --row-h: calc(var(--shelf-h) * 0.8);
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  background: var(--shelf-back);
+}
+
+.shelf-case.is-grouped .shelf-frame {
+  border: none;
+  border-radius: 0;
+  background: none;
+}
+
+.shelf-case.is-grouped .shelf-track {
+  padding-top: 44px;
+}
+
+.shelf-case.is-grouped .shelf-nav {
+  top: calc(50% + 6px);
+}
+
+/* ---------- Compartilhar ---------- */
+.share-modal .modal-card {
+  gap: 14px;
+}
+
+.share-preview {
+  display: grid;
+  place-items: center;
+  min-height: 220px;
+  max-height: min(56vh, 560px);
+  overflow: auto;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-inset, var(--surface-hover));
+  overscroll-behavior: contain;
+}
+
+.share-preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+  animation: share-in 0.35s var(--ease-out);
+}
+
+.share-preview.is-tall img {
+  width: min(100%, 300px);
+  margin: 12px auto;
+  border-radius: 8px;
+  box-shadow: var(--shadow-md);
+}
+
+.share-status {
+  margin: 0;
+  padding: 24px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.share-preview.is-busy .share-status {
+  animation: share-pulse 1.2s ease-in-out infinite alternate;
+}
+
+.share-modal a.btn[aria-disabled="true"] {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+@keyframes share-in {
+  from { opacity: 0; transform: scale(0.985); }
+}
+
+@keyframes share-pulse {
+  to { opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spine-ribbon,
+  .share-preview img,
+  .share-preview.is-busy .share-status {
+    animation: none;
   }
 }
 
@@ -1507,6 +1738,15 @@ html:has(.shelf) {
   :root {
     --shelf-h: 220px;
     --spine-scale: 0.8;
+  }
+
+  .shelf-share span {
+    display: none;
+  }
+
+  .shelf-share {
+    min-width: 40px;
+    padding: 0 11px;
   }
 
   .view-toggle span {

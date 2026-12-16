@@ -26,7 +26,12 @@ Minha biblioteca virtual pessoal. O Hibook é um projeto meu, que eu desenvolvo 
   - Cada lombada recebe a cor predominante da capa cadastrada, ajustada para o título ficar legível; a espessura acompanha o número de páginas. Se o livro tiver **foto da lombada** (campo opcional no cadastro e na edição), ela é usada no lugar.
   - Um painel ao lado (ou abaixo, em telas menores) mostra o livro em destaque: situação, nota, progresso, sinopse, editora, ano e categorias. Ele acompanha o cursor, o teclado ou, no celular, a lombada no centro da estante.
   - Ao escolher uma lombada, o livro sai da estante em 3D e gira até mostrar a capa. Dali dá para passar para os livros vizinhos (setas, teclado ou deslizando o livro), abrir os detalhes de sempre ou devolvê-lo ao lugar.
-  - Percorre-se arrastando, deslizando no celular, pelas setas ou pelo teclado (← → Home End).
+  - Percorre-se arrastando, deslizando no celular, pelas setas ou pelo teclado (← → Home End; ↑ ↓ trocam de prateleira).
+  - **Prateleiras por situação** (Lendo, Quero ler, Lidos, Abandonados) ou uma prateleira só, à escolha (fica salvo). De tempos em tempos alguns livros ficam **deitados, empilhados** entre os que estão em pé; eles também saem da estante em 3D.
+  - A espessura vai de um livro fino a um calhamaço com diferença bem visível, com um mínimo que garante espaço para o título.
+  - Livros em leitura têm uma **fita marcadora** que desce do topo até o ponto da leitura; os lidos ganham **marcas sutis de uso** (vincos e bordas gastas, diferentes em cada livro).
+  - Ordenação **Cor da lombada**: organiza os livros num degradê pelo círculo cromático (vale também para a grade).
+  - **Compartilhar**: gera uma imagem da estante (paisagem ou formato stories) para baixar ou enviar pelo menu do aparelho. É feita no navegador, sem link público e sem mudança no banco.
 - **Adicionar livro:** busca por título, autor ou ISBN, com dados e capa preenchidos automaticamente. Também dá para cadastrar manualmente; sem imagem, o Hibook gera uma capa com o título.
 - **Situação de leitura:** quero ler, lendo, lido ou abandonado, com datas de início e fim.
 - **Favoritos, avaliação e resenha pessoal** em cada livro.
