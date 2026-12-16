@@ -1,4 +1,5 @@
 import { supabase } from '../config/supabase.js';
+import { getStoredUser } from './session.js';
 
 // Tamanho mínimo para NOVAS senhas (cadastro e redefinição).
 // Para o servidor aceitar o mesmo mínimo, ajuste em Authentication > Sign In / Providers
@@ -92,7 +93,16 @@ export const authService = {
   // 'PASSWORD_RECOVERY' etc. Retorna uma função para cancelar a assinatura.
   onAuthChange(callback) {
     const { data } = supabase.auth.onAuthStateChange((authEvent, session) => {
-      callback(session?.user ?? null, authEvent);
+      let user = session?.user ?? null;
+
+      // Aberto sem internet com o token vencido: o Supabase não consegue renová-lo e avisa
+      // "ninguém logado", mas mantém a sessão salva. Nesse caso, entra com ela (modo offline);
+      // quando a conexão voltar, o token é renovado sozinho.
+      if (!user && authEvent === 'INITIAL_SESSION') {
+        user = getStoredUser();
+      }
+
+      callback(user, authEvent);
     });
     return () => data.subscription.unsubscribe();
   }
