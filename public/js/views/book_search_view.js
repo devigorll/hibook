@@ -117,14 +117,14 @@ function resultRow(item, owned, onSelect) {
 }
 
 export const bookSearchView = {
-  // onSelect(edição, voltar) / onManual(voltar) / owned: livros já na estante
-  render(container, { onManual, onSelect, owned = null }) {
+  // onSelect(edição, voltar) / onManual(voltar) / onImport() / owned: livros já na estante
+  render(container, { onManual, onSelect, onImport = null, owned = null }) {
     const page = el('div', 'add-book');
 
     const head = el('div', 'add-head');
     head.append(
       el('h3', 'add-title', 'Encontre o livro'),
-      el('p', 'add-text', 'Digite o título, o autor ou o ISBN. Os dados e a capa são preenchidos para você.')
+      el('p', 'add-text', 'Digite o título, o autor ou o ISBN, ou leia o código de barras com a câmera. Os dados e a capa são preenchidos para você.')
     );
 
     const form = el('form', 'add-search');
@@ -145,7 +145,31 @@ export const bookSearchView = {
       value: state.q
     });
     field.append(icon('search'), input);
-    form.append(label, field);
+
+    // Código de barras: lê o ISBN pela câmera e busca na hora.
+    const scan = button('btn btn-outline add-scan', 'scan-barcode', 'Ler código de barras', async () => {
+      controller?.abort();
+      clearTimeout(timer);
+      scan.disabled = true;
+
+      try {
+        const { barcodeView } = await import('./barcode_view.js');
+        const isbn = await barcodeView.open();
+        if (!isbn) return;
+        input.value = isbn.isbn13;
+        await run(isbn.isbn13, 0, { scanned: true });
+      } catch (error) {
+        console.error('Leitor de código de barras indisponível:', error);
+        draw('Não foi possível abrir o leitor de código de barras. Digite o ISBN.', true);
+      } finally {
+        scan.disabled = false;
+      }
+    });
+    scan.setAttribute('aria-label', 'Ler o código de barras com a câmera');
+
+    const searchRow = el('div', 'add-search-row');
+    searchRow.append(field, scan);
+    form.append(label, searchRow);
 
     const status = el('p', 'add-status');
     status.setAttribute('role', 'status');
@@ -154,7 +178,7 @@ export const bookSearchView = {
     const more = button('btn btn-outline sr-more', 'chevrons-down', 'Mostrar mais resultados', () => run(state.q, state.page + 1));
     more.hidden = true;
 
-    const back = () => this.render(container, { onManual, onSelect, owned });
+    const back = () => this.render(container, { onManual, onSelect, onImport, owned });
 
     const manual = el('div', 'add-manual');
     manual.append(
@@ -166,6 +190,18 @@ export const bookSearchView = {
     );
 
     page.append(head, form, status, results, more, manual);
+
+    if (onImport) {
+      const imp = el('div', 'add-manual add-import');
+      imp.append(
+        el('span', '', 'Já tem uma estante no Goodreads ou no Skoob?'),
+        button('btn btn-outline', 'file-up', 'Importar biblioteca', () => {
+          controller?.abort();
+          onImport();
+        })
+      );
+      page.append(imp);
+    }
     container.replaceChildren(page);
 
     const select = (item) => {
@@ -182,7 +218,8 @@ export const bookSearchView = {
       refreshIcons();
     }
 
-    async function run(q, page) {
+    // scanned: a busca veio do código de barras (avisa se o livro já está na estante).
+    async function run(q, page, { scanned = false } = {}) {
       controller?.abort();
       controller = new AbortController();
       const mine = controller;
@@ -208,9 +245,14 @@ export const bookSearchView = {
 
         Object.assign(state, { page, hasMore: data.hasMore });
         const partial = Object.values(data.sources || {}).includes('error');
+        const ownedHit = scanned && state.items.some((item) => isOwned(item, owned));
         draw(
           !state.items.length
-            ? 'Nenhum livro encontrado. Tente outro título, o nome do autor ou o ISBN, ou cadastre manualmente.'
+            ? scanned
+              ? `Nenhum livro com o ISBN ${q} nos catálogos. Cadastre manualmente (o ISBN vai em “Mais detalhes”).`
+              : 'Nenhum livro encontrado. Tente outro título, o nome do autor ou o ISBN, ou cadastre manualmente.'
+            : ownedHit
+              ? 'Este livro já está na sua estante.'
             : partial
               ? 'Uma das fontes não respondeu; os resultados podem estar incompletos.'
               : ''

@@ -282,7 +282,7 @@ function cleanMetadata(raw = {}) {
     isbn_10: isbn10,
     isbn_13: isbn13,
     categories: categories.length ? categories : null,
-    source: ['google', 'openlibrary'].includes(raw.source) ? raw.source : null,
+    source: ['google', 'openlibrary', 'goodreads', 'skoob', 'import'].includes(raw.source) ? raw.source : null,
     source_id: text(raw.source_id, 100, 'O identificador da fonte')
   };
 }
@@ -406,7 +406,9 @@ export const bookService = {
   // Se um passo falhar, desfaz os anteriores para não deixar sobras.
   // listIds: várias listas (listId continua aceito por compatibilidade).
   // readingStatus / isFavorite: opcionais; se a migração v2 não foi aplicada, o livro é salvo sem eles.
-  async createBook({ title, description, pagesCount, coverFile, listId = null, listIds = null, metadata = null, readingStatus = null, isFavorite = false }) {
+  // Importação: startedAt/finishedAt (AAAA-MM-DD) trazem as datas do arquivo; fillDates=false não usa "hoje"
+  // quando faltam (um livro lido há anos não deve contar como lido hoje). rating (1 a 5) e review também.
+  async createBook({ title, description, pagesCount, coverFile, listId = null, listIds = null, metadata = null, readingStatus = null, isFavorite = false, startedAt = null, finishedAt = null, fillDates = true, rating = null, review = null }) {
     const targetLists = [...new Set((listIds ?? (listId ? [listId] : [])).filter(Boolean))];
     const extra = {};
 
@@ -417,12 +419,30 @@ export const bookService = {
 
       extra.reading_status = readingStatus;
       const today = todayIso();
-      if (readingStatus === 'reading') extra.started_at = today;
-      if (readingStatus === 'read') extra.finished_at = today;
+      if (fillDates && readingStatus === 'reading') extra.started_at = today;
+      if (fillDates && readingStatus === 'read') extra.finished_at = today;
+    }
+
+    const started = cleanDate(startedAt, 'Data de início');
+    const finished = cleanDate(finishedAt, 'Data de término');
+    if (started) extra.started_at = started;
+    if (finished) extra.finished_at = finished;
+
+    if (extra.started_at && extra.finished_at && extra.finished_at < extra.started_at) {
+      delete extra.started_at;
     }
 
     if (isFavorite) {
       extra.is_favorite = true;
+    }
+
+    const cleanReview = String(review ?? '').trim().slice(0, 5000);
+    if (cleanReview) {
+      extra.review = cleanReview;
+    }
+
+    if (rating !== null && (!Number.isInteger(rating) || rating < 0 || rating > 5)) {
+      throw new Error('A nota deve ser um número inteiro de 0 a 5.');
     }
 
     const { cleanTitle, cleanDescription, totalPages } = validateBookData({ title, description, pagesCount });
@@ -444,6 +464,7 @@ export const bookService = {
       pages_count: totalPages,
       cover_path: cover.path,
       cover_url: cover.url,
+      ...(rating !== null ? { rating } : {}),
       ...(metadata ? cleanMetadata(metadata) : {})
     };
 
