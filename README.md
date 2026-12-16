@@ -22,6 +22,7 @@ Minha biblioteca virtual pessoal. O Hibook é um projeto meu, que eu desenvolvo 
 
 - **Conta própria:** cadastro, login e recuperação de senha com o Supabase Auth. Cada usuário vê apenas os próprios livros.
 - **Estante:** grade de capas com busca, filtros (lendo, quero ler, lidos, abandonados, favoritos) e ordenação. A faixa "Continuar lendo" mostra os livros em andamento.
+- **Modo Estante:** alterna a grade de capas por uma prateleira de lombadas (botão **Capas / Estante**, ao lado da ordenação; a escolha fica salva). Cada lombada recebe a cor predominante da capa cadastrada, ajustada para o título ficar legível, e a espessura acompanha o número de páginas. Ao escolher uma lombada, o livro sai da estante em 3D e gira até mostrar a capa; dali se abrem os detalhes de sempre. Percorre-se arrastando, deslizando no celular, pelas setas ou pelo teclado (← → Home End). Busca, filtros e ordenação valem para os dois modos.
 - **Adicionar livro:** busca por título, autor ou ISBN, com dados e capa preenchidos automaticamente. Também dá para cadastrar manualmente; sem imagem, o Hibook gera uma capa com o título.
 - **Situação de leitura:** quero ler, lendo, lido ou abandonado, com datas de início e fim.
 - **Favoritos, avaliação e resenha pessoal** em cada livro.

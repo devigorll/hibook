@@ -2,6 +2,7 @@
 // busca, filtros e ordenação. Tudo roda no navegador, sobre os livros já carregados.
 
 import { galleryView, createCover } from './gallery_view.js';
+import { shelfView } from './shelf_view.js';
 import { effectiveStatus, authorsText, normalizeText } from './book_meta.js';
 import { calculateProgress } from './progress_view.js';
 
@@ -24,15 +25,22 @@ const SORTS = [
   { value: 'progress', label: 'Progresso de leitura' }
 ];
 
+// Modos de visualização: grade de capas (padrão) ou Modo Estante (lombadas).
+const VIEWS = [
+  { value: 'grid', label: 'Capas', icon: 'layout-grid' },
+  { value: 'shelf', label: 'Estante', icon: 'library' }
+];
+
 function readPrefs() {
   try {
     const prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
     return {
       filter: FILTERS.some((f) => f.value === prefs.filter) ? prefs.filter : 'all',
-      sort: SORTS.some((s) => s.value === prefs.sort) ? prefs.sort : 'recent'
+      sort: SORTS.some((s) => s.value === prefs.sort) ? prefs.sort : 'recent',
+      view: VIEWS.some((v) => v.value === prefs.view) ? prefs.view : 'grid'
     };
   } catch {
-    return { filter: 'all', sort: 'recent' };
+    return { filter: 'all', sort: 'recent', view: 'grid' };
   }
 }
 
@@ -221,7 +229,31 @@ export const libraryView = {
     });
     sortWrap.appendChild(select);
 
-    toolbar.append(search, chips, sortWrap);
+    const viewToggle = el('div', 'view-toggle');
+    viewToggle.setAttribute('role', 'radiogroup');
+    viewToggle.setAttribute('aria-label', 'Modo de visualização');
+
+    const viewButtons = VIEWS.map((view) => {
+      const button = el('button');
+      button.type = 'button';
+      button.dataset.value = view.value;
+      button.setAttribute('role', 'radio');
+      button.title = view.value === 'shelf' ? 'Modo Estante' : 'Grade de capas';
+      button.append(icon(view.icon), el('span', '', view.label));
+      button.addEventListener('click', () => {
+        if (prefs.view === view.value) return;
+        prefs.view = view.value;
+        savePrefs(prefs);
+        draw({ switching: true });
+      });
+      viewToggle.appendChild(button);
+      return button;
+    });
+
+    const toolbarEnd = el('div', 'toolbar-end');
+    toolbarEnd.append(sortWrap, viewToggle);
+
+    toolbar.append(search, chips, toolbarEnd);
     page.appendChild(toolbar);
 
     const result = el('p', 'library-result');
@@ -238,7 +270,15 @@ export const libraryView = {
       }, 120);
     });
 
-    function draw() {
+    function draw({ switching = false } = {}) {
+      viewButtons.forEach((button) => {
+        const active = button.dataset.value === prefs.view;
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-checked', String(active));
+      });
+
+      gridHost.classList.toggle('is-switching', switching);
+
       chipButtons.forEach((button) => {
         const active = button.dataset.value === prefs.filter;
         button.classList.toggle('is-active', active);
@@ -266,6 +306,8 @@ export const libraryView = {
             }
           }
         });
+      } else if (prefs.view === 'shelf') {
+        shelfView.render(gridHost, visible, { onOpen, refreshIcons });
       } else {
         galleryView.renderBooks(gridHost, visible, onOpen);
       }
