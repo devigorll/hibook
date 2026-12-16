@@ -22,7 +22,11 @@ Minha biblioteca virtual pessoal. O Hibook é um projeto meu, que eu desenvolvo 
 
 - **Conta própria:** cadastro, login e recuperação de senha com o Supabase Auth. Cada usuário vê apenas os próprios livros.
 - **Estante:** grade de capas com busca, filtros (lendo, quero ler, lidos, abandonados, favoritos) e ordenação. A faixa "Continuar lendo" mostra os livros em andamento.
-- **Modo Estante:** alterna a grade de capas por uma prateleira de lombadas (botão **Capas / Estante**, ao lado da ordenação; a escolha fica salva). Cada lombada recebe a cor predominante da capa cadastrada, ajustada para o título ficar legível, e a espessura acompanha o número de páginas. Ao escolher uma lombada, o livro sai da estante em 3D e gira até mostrar a capa; dali se abrem os detalhes de sempre. Percorre-se arrastando, deslizando no celular, pelas setas ou pelo teclado (← → Home End). Busca, filtros e ordenação valem para os dois modos.
+- **Modo Estante:** alterna a grade de capas por uma prateleira de lombadas (botão **Capas / Estante**, ao lado da ordenação; a escolha fica salva). Busca, filtros e ordenação valem para os dois modos.
+  - Cada lombada recebe a cor predominante da capa cadastrada, ajustada para o título ficar legível; a espessura acompanha o número de páginas. Se o livro tiver **foto da lombada** (campo opcional no cadastro e na edição), ela é usada no lugar.
+  - Um painel ao lado (ou abaixo, em telas menores) mostra o livro em destaque: situação, nota, progresso, sinopse, editora, ano e categorias. Ele acompanha o cursor, o teclado ou, no celular, a lombada no centro da estante.
+  - Ao escolher uma lombada, o livro sai da estante em 3D e gira até mostrar a capa. Dali dá para passar para os livros vizinhos (setas, teclado ou deslizando o livro), abrir os detalhes de sempre ou devolvê-lo ao lugar.
+  - Percorre-se arrastando, deslizando no celular, pelas setas ou pelo teclado (← → Home End).
 - **Adicionar livro:** busca por título, autor ou ISBN, com dados e capa preenchidos automaticamente. Também dá para cadastrar manualmente; sem imagem, o Hibook gera uma capa com o título.
 - **Situação de leitura:** quero ler, lendo, lido ou abandonado, com datas de início e fim.
 - **Favoritos, avaliação e resenha pessoal** em cada livro.
@@ -89,8 +93,9 @@ As migrações ficam em `supabase/migrations/` e devem ser aplicadas em ordem, n
 
 1. `20260110000000_book_metadata.sql`: metadados bibliográficos dos livros.
 2. `20261210000000_hibook_v2.sql`: ordem das listas (`lists.position` e a função `reorder_lists`), situação de leitura, datas, favoritos e resenha.
+3. `20261216000000_spine_image.sql`: foto da lombada (`books.spine_path` e `books.spine_url`), usada no Modo Estante. Os catálogos do cadastro (Google Books e Open Library) só oferecem a capa da frente, então a lombada real vem de uma foto enviada pelo usuário, guardada no mesmo bucket das capas.
 
-As duas são **aditivas**: só criam colunas, índices e funções, sem apagar nem alterar dados existentes, e podem ser executadas mais de uma vez com segurança. Enquanto a segunda não for aplicada, o app continua funcionando normalmente; só ficam indisponíveis as funções que dependem dela (reordenar listas, situação, favoritos e resenha), com um aviso explicando o motivo.
+Todas são **aditivas**: só criam colunas, índices e funções, sem apagar nem alterar dados existentes, e podem ser executadas mais de uma vez com segurança. Enquanto uma delas não for aplicada, o app continua funcionando normalmente; só ficam indisponíveis as funções que dependem dela (por exemplo, reordenar listas ou a foto da lombada), com um aviso explicando o motivo.
 
 ## Licenças
 

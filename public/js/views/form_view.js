@@ -3,6 +3,8 @@ import { bookService } from '../services/book_service.js';
 import { setMessage, withBusyButton } from './ui_helpers.js';
 import { bookSearchService } from '../services/book_search_service.js';
 import { renderCoverFile } from './cover_art.js';
+import { spineFieldMarkup, setupSpinePicker } from './spine_photo.js';
+import { showToast } from './toast_view.js';
 
 // ============================================================
 // Funções auxiliares (usadas pelos formulários de livro)
@@ -194,6 +196,8 @@ function bookFormMarkup({ mode, hasBack }) {
                 <label for="book-categories">Categorias</label>
                 <input type="text" id="book-categories" maxlength="300" placeholder="Separe por vírgula">
               </div>
+
+              ${spineFieldMarkup()}
             </details>
           </div>
         </div>
@@ -285,6 +289,27 @@ function renderBookForm(container, { mode, lists = [], book = null, prefill = nu
     emptyText: 'Sem imagem',
     onError: (text) => showFormMessage(text, 'error')
   });
+
+  const spinePicker = setupSpinePicker(container, {
+    initialUrl: book?.spine_url ?? null,
+    onError: (text) => showFormMessage(text, 'error')
+  });
+
+  // Foto da lombada: enviada depois que o livro foi salvo. Se falhar, o livro continua salvo
+  // e o usuário recebe um aviso (dá para tentar de novo na edição).
+  const saveSpine = async (savedBook) => {
+    let change = null;
+
+    try {
+      change = await spinePicker.getChange();
+      if (!change) return savedBook;
+      return await bookService.setSpine(savedBook, change.file ?? null);
+    } catch (error) {
+      console.error('Erro ao salvar a foto da lombada:', error);
+      showToast(`O livro foi salvo, mas a foto da lombada não: ${error?.message || 'tente novamente na edição.'}`, 'error', { duration: 7000 });
+      return savedBook;
+    }
+  };
 
   // Valores iniciais (sempre por .value, nunca por HTML).
   if (book) {
@@ -414,7 +439,7 @@ function renderBookForm(container, { mode, lists = [], book = null, prefill = nu
             isFavorite: $('#book-favorite').checked
           });
 
-          await onCreated?.(created);
+          await onCreated?.(await saveSpine(created));
         } else {
           const updated = await bookService.updateBook({
             book,
@@ -426,7 +451,7 @@ function renderBookForm(container, { mode, lists = [], book = null, prefill = nu
             metadata
           });
 
-          await onSaved?.(updated);
+          await onSaved?.(await saveSpine(updated));
         }
       });
     } catch (error) {
