@@ -96,10 +96,21 @@ function isMissingV2Column(error) {
     V2_COLUMNS.some((column) => text.includes(column));
 }
 
+const SPINE_HINT = 'A foto da lombada precisa da migração 20261216000000_spine_image.sql aplicada no Supabase.';
+
+function isMissingSpineColumn(error) {
+  const text = `${error?.message ?? ''}`.toLowerCase();
+  return (error?.code === '42703' || error?.code === 'PGRST204' || text.includes('column')) && text.includes('spine_');
+}
+
 // Erros do banco para as tabelas de livros.
 function translateBookError(error) {
   if (isMissingV2Column(error)) {
     return MIGRATION_HINT;
+  }
+
+  if (isMissingSpineColumn(error)) {
+    return SPINE_HINT;
   }
 
   return translateDbError(error, {
@@ -137,6 +148,22 @@ async function removeCover(path) {
     }
   } catch (error) {
     console.error('Não foi possível remover a capa do Storage:', error);
+  }
+}
+
+// Remove a foto da lombada somente se nenhum livro ainda a utiliza.
+async function removeSpineIfUnused(path) {
+  try {
+    const { count, error } = await supabase
+      .from('books')
+      .select('id', { count: 'exact', head: true })
+      .eq('spine_path', path);
+
+    if (!error && count === 0) {
+      await removeCover(path);
+    }
+  } catch (error) {
+    console.error('Não foi possível verificar o uso da foto da lombada:', error);
   }
 }
 
@@ -528,6 +555,43 @@ export const bookService = {
     return updatedBook;
   },
 
+  // Foto da lombada (opcional, Modo Estante). file = File para enviar/trocar, null para remover.
+  // Fica separada do cadastro e da edição: se falhar, o livro continua salvo.
+  async setSpine(book, file) {
+    if (file) {
+      const error = validateCover(file);
+
+      if (error) {
+        throw new Error(error.replace('da capa', 'da lombada'));
+      }
+    }
+
+    if (!file && !book.spine_path) {
+      return book;
+    }
+
+    const user = await requireUser('Faça login para alterar o livro.');
+    const upload = file ? await uploadCover(user.id, file) : null;
+
+    let updated;
+
+    try {
+      updated = await updateFields(book.id, {
+        spine_path: upload?.path ?? null,
+        spine_url: upload?.url ?? null
+      });
+    } catch (error) {
+      if (upload) await removeCover(upload.path);
+      throw error;
+    }
+
+    if (book.spine_path && book.spine_path !== upload?.path) {
+      await removeSpineIfUnused(book.spine_path);
+    }
+
+    return updated;
+  },
+
   // Situação de leitura: 'want' | 'reading' | 'read' | 'abandoned' | null (automática).
   // As datas são opcionais (texto AAAA-MM-DD ou vazio). Ao marcar Lendo/Lido sem data, usa hoje.
   async setReadingState(book, { status, startedAt, finishedAt }) {
@@ -615,6 +679,10 @@ export const bookService = {
 
     if (book.cover_path) {
       await removeCoverIfUnused(book.cover_path);
+    }
+
+    if (book.spine_path) {
+      await removeSpineIfUnused(book.spine_path);
     }
   }
 };

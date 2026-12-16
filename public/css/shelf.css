@@ -1,12 +1,18 @@
 /* ==========================================================
    MODO ESTANTE
-   Lombadas numa prateleira (shelf_view.js) e o livro em 3D
-   que sai da estante e mostra a capa.
+   Prateleira de lombadas (shelf_view.js), painel do livro em destaque
+   (shelf_info.js) e o livro em 3D que sai da estante (shelf_stage.js).
    As cores de cada lombada vêm da capa (--sp-*, definidas pelo JS).
+
+   Desempenho: as animações mexem só em transform e opacity (compositor).
+   As lombadas não ficam em 3D permanente (cada uma usa perspective() no
+   próprio transform), então a estante não cria uma camada por livro.
+   O layout se adapta ao espaço real da biblioteca (container queries),
+   não só à largura da janela: com o menu lateral aberto ou fechado.
 ========================================================== */
 
 :root {
-  --shelf-h: 300px;
+  --shelf-h: clamp(230px, 38vh, 320px);
   --spine-scale: 1;
 
   --shelf-back: linear-gradient(180deg, #111114 0%, #16161a 62%, #1a1a1f 100%);
@@ -17,9 +23,11 @@
   --board-hl: rgba(255, 255, 255, 0.07);
   --board-ao: rgba(0, 0, 0, 0.38);
   --board-shadow: rgba(0, 0, 0, 0.7);
+  --spine-shadow: rgba(0, 0, 0, 0.55);
   --paper-1: #ece6d9;
   --paper-2: #d9d2c3;
-  --stage-veil: color-mix(in srgb, var(--bg-primary) 80%, transparent);
+  --stage-veil: color-mix(in srgb, var(--bg-primary) 94%, transparent);
+  --stage-veil-solid: color-mix(in srgb, var(--bg-primary) 97%, transparent);
   --stage-floor: rgba(0, 0, 0, 0.6);
 }
 
@@ -32,8 +40,15 @@
   --board-hl: rgba(255, 255, 255, 0.8);
   --board-ao: rgba(14, 14, 16, 0.16);
   --board-shadow: rgba(14, 14, 16, 0.22);
-  --stage-veil: color-mix(in srgb, var(--bg-primary) 82%, transparent);
-  --stage-floor: rgba(14, 14, 16, 0.32);
+  --spine-shadow: rgba(14, 14, 16, 0.3);
+  --stage-veil: color-mix(in srgb, var(--bg-primary) 95%, transparent);
+  --stage-veil-solid: color-mix(in srgb, var(--bg-primary) 97%, transparent);
+  --stage-floor: rgba(14, 14, 16, 0.3);
+}
+
+/* A barra de rolagem da página some quando o palco abre: reservar o espaço evita que tudo pule. */
+html:has(.shelf) {
+  scrollbar-gutter: stable;
 }
 
 /* ---------- Alternar Capas / Estante ---------- */
@@ -117,11 +132,24 @@
   }
 }
 
-/* ---------- Prateleira ---------- */
+/* ==========================================================
+   PRATELEIRA + PAINEL
+========================================================== */
+.library > div:has(> .shelf) {
+  container: shelf-area / inline-size;
+}
+
 .shelf {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+
+.shelf-main {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -165,8 +193,6 @@
   cursor: grab;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
-  perspective: 1300px;
-  perspective-origin: 50% 35%;
   -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent 100%);
   mask-image: linear-gradient(90deg, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent 100%);
 }
@@ -235,14 +261,12 @@
   height: 40px;
   border: 1px solid var(--border-color);
   border-radius: 50%;
-  background: color-mix(in srgb, var(--card-bg) 88%, transparent);
+  background: color-mix(in srgb, var(--card-bg) 90%, transparent);
   color: var(--text-primary);
   box-shadow: var(--shadow-sm);
   cursor: pointer;
   transform: translateY(-50%);
-  transition: opacity 0.2s ease, transform 0.2s var(--ease-out), background-color 0.15s ease;
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  transition: opacity 0.2s ease, transform 0.25s var(--ease-out), background-color 0.15s ease;
 }
 
 .shelf-nav svg {
@@ -296,7 +320,8 @@
 .shelf-meter {
   position: relative;
   flex: 0 1 180px;
-  height: 14px;
+  height: 16px;
+  overflow: hidden;
   cursor: pointer;
   touch-action: none;
 }
@@ -306,7 +331,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 6px;
+  top: 7px;
   height: 2px;
   border-radius: 2px;
   background: var(--surface-active);
@@ -314,7 +339,8 @@
 
 .shelf-meter-thumb {
   position: absolute;
-  top: 5px;
+  top: 6px;
+  left: 0;
   height: 4px;
   border-radius: 4px;
   background: var(--text-muted);
@@ -338,16 +364,15 @@
   border: none;
   background: none;
   cursor: pointer;
-  transform-style: preserve-3d;
   -webkit-tap-highlight-color: transparent;
-  animation: spine-in 0.55s var(--ease-out) both;
+  animation: spine-in 0.6s var(--ease-out) backwards;
   animation-delay: calc(var(--i, 0) * 14ms);
 }
 
 @keyframes spine-in {
   from {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(14px);
   }
 }
 
@@ -361,8 +386,24 @@
   width: 100%;
   height: calc(var(--h) * 100%);
   transform-origin: 50% 100%;
-  transform: rotateY(var(--lean, 0deg));
-  transition: transform 0.4s var(--ease-out), filter 0.3s ease;
+  transform: translateY(0) perspective(900px) rotateY(var(--lean, 0deg));
+  transition: transform 0.45s var(--ease-out);
+}
+
+/* Sombra do livro levantado: camada própria, só a opacidade anima */
+.spine-body::after {
+  content: '';
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: -14px;
+  z-index: -2;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--spine-shadow), transparent);
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  pointer-events: none;
 }
 
 .spine-face {
@@ -372,11 +413,8 @@
   border-radius: 3px 3px 2px 2px;
   background-color: var(--sp-bg, var(--surface-active));
   color: var(--sp-ink, transparent);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    inset 0 -2px 0 rgba(0, 0, 0, 0.2),
-    0 0 0 0 transparent;
-  transition: background-color 0.6s ease, color 0.6s ease, box-shadow 0.3s ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -2px 0 rgba(0, 0, 0, 0.2);
+  transition: background-color 0.6s ease, color 0.6s ease;
 }
 
 /* Volume: a lombada é levemente arredondada */
@@ -385,7 +423,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 3;
   background: linear-gradient(
     90deg,
     rgba(0, 0, 0, 0.34) 0%,
@@ -398,6 +436,11 @@
   pointer-events: none;
 }
 
+.has-photo .spine-face::before,
+.book3d.has-photo .b3-spine::before {
+  opacity: 0.55;
+}
+
 /* Filetes e faixas (acabamento varia por livro) */
 .spine-face::after,
 .b3-spine::after {
@@ -408,7 +451,9 @@
   pointer-events: none;
 }
 
-.spine:not(.is-painted) .spine-face::after {
+.spine:not(.is-painted) .spine-face::after,
+.has-photo .spine-face::after,
+.book3d.has-photo .b3-spine::after {
   display: none;
 }
 
@@ -450,6 +495,27 @@
 .v1.band-soft .spine-face::after,
 .book3d.v1.band-soft .b3-spine::after {
   opacity: 0.85;
+}
+
+/* Foto real da lombada (enviada pelo usuário) */
+.spine-photo {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+  pointer-events: none;
+}
+
+.spine-photo.is-loaded {
+  opacity: 1;
+}
+
+.has-photo .spine-label {
+  visibility: hidden;
 }
 
 /* Título e autor na vertical, como nas lombadas impressas */
@@ -518,26 +584,21 @@
 /* Cursor sobre a lombada: o livro sobe um pouco, como quando é puxado com o dedo */
 @media (hover: hover) {
   .spine:hover .spine-body {
-    transform: translateY(-12px) rotateY(var(--lean, 0deg));
-    filter: brightness(1.06);
+    transform: translateY(-12px) perspective(900px) rotateY(var(--lean, 0deg));
   }
 
-  .spine:hover .spine-face {
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.14),
-      inset 0 -2px 0 rgba(0, 0, 0, 0.2),
-      0 18px 24px -14px rgba(0, 0, 0, 0.6);
+  .spine:hover .spine-body::after {
+    opacity: 1;
   }
 }
 
 .spine:active .spine-body {
-  transform: translateY(-16px) rotateX(-9deg);
-  transition-duration: 0.18s;
+  transform: translateY(-14px) perspective(900px) rotateY(0deg);
+  transition-duration: 0.2s;
 }
 
 .shelf-track.is-dragging .spine .spine-body {
-  transform: rotateY(var(--lean, 0deg));
-  filter: none;
+  transform: translateY(0) perspective(900px) rotateY(var(--lean, 0deg));
 }
 
 .spine:focus-visible {
@@ -545,16 +606,20 @@
 }
 
 .spine:focus-visible .spine-body {
-  transform: translateY(-12px);
+  transform: translateY(-12px) perspective(900px) rotateY(0deg);
 }
 
 .spine:focus-visible .spine-face {
   box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--accent);
 }
 
-/* Livro escolhido por último */
+/* Livro em destaque (o que está no painel) */
 .spine.is-selected .spine-body {
-  transform: translateY(-7px) rotateY(var(--lean, 0deg));
+  transform: translateY(-7px) perspective(900px) rotateY(var(--lean, 0deg));
+}
+
+.spine.is-selected .spine-body::after {
+  opacity: 0.7;
 }
 
 .spine.is-selected .spine-face {
@@ -572,26 +637,301 @@
 .spine.lean-right .spine-body {
   transform-origin: 100% 100%;
   transform: rotate(2.6deg);
-  transition: transform 0.6s var(--ease-out) 0.3s;
+  transition: transform 0.7s var(--ease-out) 0.3s;
 }
 
 .spine.lean-left .spine-body {
   transform-origin: 0 100%;
   transform: rotate(-2.6deg);
-  transition: transform 0.6s var(--ease-out) 0.3s;
+  transition: transform 0.7s var(--ease-out) 0.3s;
 }
 
 .spine.is-returning .spine-body {
-  animation: spine-settle 0.45s var(--ease-out);
+  animation: spine-settle 0.5s var(--ease-out);
 }
 
 @keyframes spine-settle {
-  0% { transform: translateY(-5px); }
-  60% { transform: translateY(1px); }
-  100% { transform: none; }
+  0% { transform: translateY(-4px); }
+  55% { transform: translateY(0.5px); }
+  100% { transform: translateY(0); }
 }
 
-/* ---------- Palco: o livro fora da estante ---------- */
+/* ---------- Painel do livro em destaque ---------- */
+.shelf-panel {
+  min-width: 0;
+  padding: 20px 22px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  background: var(--card-bg);
+}
+
+.shelf-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.si-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.si-fav {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent-text);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.si-fav svg {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+}
+
+.si-title {
+  margin: 2px 0 0;
+  color: var(--text-strong);
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+
+.si-author {
+  margin: -2px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+}
+
+.si-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.si-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  max-width: 420px;
+  margin-top: 4px;
+}
+
+.si-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+}
+
+.si-progress-percent {
+  color: var(--text-strong);
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.si-bar {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--surface-active);
+}
+
+.si-bar > span {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--accent);
+  transform: scaleX(var(--p, 0));
+  transform-origin: left;
+}
+
+.si-bar.is-done > span {
+  background: var(--status-read);
+}
+
+.si-synopsis {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.si-label {
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.si-synopsis-text {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  line-height: 1.55;
+  white-space: pre-line;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines, 3);
+}
+
+.si-synopsis.is-open .si-synopsis-text {
+  -webkit-line-clamp: unset;
+}
+
+.si-more {
+  align-self: flex-start;
+  padding: 2px 0;
+  border: none;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.si-facts,
+.si-dates {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.si-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.si-tag {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--surface-active);
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+}
+
+.si-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.si-actions .btn {
+  white-space: nowrap;
+}
+
+/* Painel abaixo da estante: informações em duas colunas */
+@container shelf-area (min-width: 640px) {
+  .shelf-panel .shelf-info {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 300px);
+    grid-template-areas:
+      "badges   progress"
+      "title    progress"
+      "author   rating"
+      "synopsis actions"
+      "facts    actions"
+      "tags     actions";
+    align-items: start;
+    column-gap: 40px;
+    row-gap: 6px;
+  }
+
+  .shelf-panel .si-badges { grid-area: badges; }
+  .shelf-panel .si-title { grid-area: title; }
+  .shelf-panel .si-author { grid-area: author; }
+  .shelf-panel .si-rating { grid-area: rating; justify-self: start; }
+  .shelf-panel .si-progress { grid-area: progress; align-self: end; margin: 0; }
+  .shelf-panel .si-synopsis { grid-area: synopsis; --lines: 2; }
+  .shelf-panel .si-facts { grid-area: facts; }
+  .shelf-panel .si-tags { grid-area: tags; }
+  .shelf-panel .si-actions { grid-area: actions; align-self: end; margin: 0; }
+}
+
+/* Telas largas: painel ao lado da estante, ocupando a altura dela */
+@container shelf-area (min-width: 1080px) {
+  .shelf {
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 26%, 380px);
+    align-items: stretch;
+  }
+
+  .shelf-panel {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 26px;
+    overflow: hidden;
+  }
+
+  .shelf-panel .shelf-info {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .shelf-panel .si-synopsis {
+    --lines: 4;
+  }
+
+  .shelf-panel .si-actions {
+    flex-direction: column;
+    align-self: stretch;
+    margin-top: auto;
+    padding-top: 8px;
+  }
+
+  .shelf-panel .si-actions .btn {
+    justify-content: center;
+  }
+}
+
+/* Monitores grandes e ultrawide: estante mais alta e livros maiores */
+@container shelf-area (min-width: 1500px) {
+  .shelf {
+    --shelf-h: clamp(300px, 44vh, 400px);
+    --spine-scale: 1.15;
+  }
+
+  .shelf-panel .si-synopsis {
+    --lines: 6;
+  }
+
+  .shelf-panel .si-title {
+    font-size: 1.6rem;
+  }
+}
+
+@container shelf-area (min-width: 2200px) {
+  .shelf {
+    --shelf-h: clamp(340px, 48vh, 460px);
+    --spine-scale: 1.3;
+  }
+}
+
+/* ==========================================================
+   PALCO: o livro fora da estante
+========================================================== */
 .shelf-stage {
   position: fixed;
   inset: 0;
@@ -619,14 +959,20 @@
 .stage-veil {
   position: absolute;
   inset: 0;
-  background: var(--stage-veil);
-  -webkit-backdrop-filter: blur(10px) saturate(0.9);
-  backdrop-filter: blur(10px) saturate(0.9);
+  background: var(--stage-veil-solid);
   animation: veil-in 0.6s ease both;
 }
 
+/* Sem backdrop-filter: desfocar a tela inteira a cada quadro da animação pesa em GPUs
+   modestas e celulares. Um véu quase opaco dá o mesmo foco no livro, sem custo. */
+@media (hover: hover) and (min-width: 769px) {
+  .stage-veil {
+    background: var(--stage-veil);
+  }
+}
+
 .is-leaving .stage-veil {
-  animation: veil-out 0.8s ease 0.15s both;
+  animation: veil-out 0.8s ease 0.2s both;
 }
 
 @keyframes veil-in {
@@ -642,16 +988,24 @@
   inset: 0;
   z-index: 1;
   display: grid;
-  grid-template-columns: auto minmax(0, 380px);
+  grid-template-columns: auto minmax(0, 440px);
   align-items: center;
   justify-content: center;
-  gap: clamp(40px, 6vw, 88px);
-  padding: 56px 48px;
+  gap: clamp(40px, 6vw, 96px);
+  padding: 56px clamp(24px, 4vw, 64px);
+}
+
+.stage-book {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
 }
 
 .stage-slot {
   position: relative;
-  width: min(300px, 27vw, calc(68vh * 2 / 3));
+  width: min(320px, 26vw, calc(66vh * 2 / 3));
   aspect-ratio: 2 / 3;
 }
 
@@ -665,7 +1019,7 @@
   background: radial-gradient(closest-side, var(--stage-floor), transparent);
   opacity: 0;
   transform: scaleX(0.6);
-  transition: opacity 0.5s ease, transform 0.7s var(--ease-out);
+  transition: opacity 0.5s ease, transform 0.8s var(--ease-out);
 }
 
 .is-ready .stage-floor {
@@ -673,11 +1027,75 @@
   transform: none;
 }
 
+.stage-nav {
+  position: absolute;
+  top: calc(50% - 20px);
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border-color);
+  border-radius: 50%;
+  background: var(--card-bg);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.3s ease, transform 0.25s var(--ease-out);
+}
+
+.stage-nav svg {
+  width: 20px;
+  height: 20px;
+}
+
+.stage-nav.is-prev { left: -68px; }
+.stage-nav.is-next { right: -68px; }
+
+.stage-nav:hover {
+  transform: scale(1.06);
+}
+
+.stage-nav:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.is-arriving .stage-nav {
+  opacity: 1;
+}
+
+.stage-nav:disabled {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
+.stage-counter {
+  margin: 14px 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.is-arriving .stage-counter {
+  opacity: 1;
+}
+
 .stage-scene {
   position: absolute;
   inset: 0;
   z-index: 2;
-  perspective: 1600px;
+  pointer-events: none;
+}
+
+.b3-holder {
+  position: absolute;
+  inset: 0;
+  perspective-origin: 50% 50%;
   pointer-events: none;
 }
 
@@ -695,14 +1113,16 @@
 }
 
 .stage-info {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
+  max-height: calc(100vh - 112px);
+  max-height: calc(100dvh - 112px);
   min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 6px 4px 0;
   opacity: 0;
   transform: translateY(14px);
   transition: opacity 0.5s ease, transform 0.7s var(--ease-out);
+  scrollbar-width: thin;
 }
 
 .is-arriving .stage-info {
@@ -711,39 +1131,29 @@
 }
 
 .is-leaving .stage-info,
-.is-leaving .stage-close {
+.is-leaving .stage-close,
+.is-leaving .stage-nav,
+.is-leaving .stage-counter {
   opacity: 0;
-  transform: translateY(8px);
   transition-duration: 0.2s;
 }
 
-.stage-title {
-  margin: 6px 0 0;
-  color: var(--text-strong);
-  font-family: var(--font-display);
+.stage-info .si-title {
   font-size: var(--fs-2xl);
-  font-weight: 700;
-  line-height: 1.1;
+  line-height: 1.08;
   letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
 }
 
-.stage-author {
-  margin: 0;
-  color: var(--text-secondary);
+.stage-info .si-author {
   font-size: 1.02rem;
 }
 
-.stage-facts {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
+.stage-info .si-synopsis {
+  --lines: 6;
+  max-width: 60ch;
 }
 
-.stage-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+.stage-info .si-actions {
   margin-top: 16px;
 }
 
@@ -756,17 +1166,18 @@
   transform-style: preserve-3d;
   pointer-events: auto;
   touch-action: none;
+  user-select: none;
   will-change: transform;
 }
 
 .book3d.is-resting {
   cursor: grab;
-  transition: transform 0.7s var(--ease-out);
+  transition: transform 0.8s var(--ease-out);
 }
 
 .book3d.is-grabbed {
   cursor: grabbing;
-  transition: transform 0.12s linear;
+  transition: transform 0.1s linear;
 }
 
 .b3-face {
@@ -825,7 +1236,7 @@
 .b3-shade {
   position: absolute;
   inset: 0;
-  z-index: 3;
+  z-index: 4;
   background: #000;
   opacity: 0;
   pointer-events: none;
@@ -896,17 +1307,176 @@
   transform: rotateX(-90deg) translateZ(calc(var(--H) / 2 - 2px));
 }
 
-/* ---------- Telas menores ---------- */
-@media (max-width: 1024px) {
+/* ---------- Palco: tamanhos de tela ---------- */
+
+/* Monitores grandes e ultrawide: livro e texto maiores, sem ficar perdido no centro */
+@media (min-width: 1600px) and (min-height: 760px) {
   .stage-layout {
-    gap: 40px;
-    padding: 48px 32px;
+    grid-template-columns: auto minmax(0, 560px);
+    gap: clamp(96px, 8vw, 180px);
+  }
+
+  .stage-slot {
+    width: min(460px, 24vw, calc(70vh * 2 / 3));
+  }
+
+  .stage-info .si-title {
+    font-size: 2.6rem;
+  }
+
+  .stage-info .si-synopsis-text {
+    font-size: 1rem;
+  }
+
+  .stage-info .si-synopsis {
+    --lines: 9;
   }
 }
 
+/* Notebooks e tablets deitados */
+@media (max-width: 1100px) {
+  .stage-layout {
+    gap: 56px;
+    padding: 48px 72px;
+  }
+
+  .stage-nav.is-prev { left: -56px; }
+  .stage-nav.is-next { right: -56px; }
+}
+
+/* Tablets em pé e celulares: livro em cima, informações embaixo (rolam) */
+@media (max-width: 860px) {
+  .stage-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: start;
+    justify-items: center;
+    gap: 22px;
+    padding: calc(56px + env(safe-area-inset-top)) 20px 0;
+  }
+
+  .stage-book {
+    gap: 10px;
+  }
+
+  .stage-slot {
+    width: min(260px, 44vw, calc(36vh * 2 / 3));
+    width: min(260px, 44vw, calc(36dvh * 2 / 3));
+  }
+
+  .stage-floor {
+    bottom: -22px;
+    height: 24px;
+  }
+
+  .stage-nav {
+    top: calc(50% - 32px);
+  }
+
+  .stage-nav.is-prev { left: max(-25vw, -72px); }
+  .stage-nav.is-next { right: max(-25vw, -72px); }
+
+  .stage-info {
+    width: 100%;
+    max-width: 560px;
+    max-height: none;
+    height: 100%;
+    padding: 0 0 calc(24px + env(safe-area-inset-bottom));
+    text-align: center;
+  }
+
+  .stage-info .shelf-info {
+    align-items: center;
+  }
+
+  .stage-info .si-title {
+    font-size: var(--fs-xl);
+  }
+
+  .stage-info .si-progress {
+    max-width: 360px;
+  }
+
+  .stage-info .si-synopsis {
+    --lines: 4;
+    align-items: center;
+    margin-inline: auto;
+  }
+
+  .stage-info .si-more {
+    align-self: center;
+  }
+
+  .stage-info .si-tags {
+    justify-content: center;
+  }
+
+  /* Ações sempre à mão, presas ao pé da área de informações */
+  .stage-info .si-actions {
+    position: sticky;
+    bottom: 0;
+    justify-content: center;
+    width: 100%;
+    margin-top: 12px;
+    padding: 12px 0 calc(4px + env(safe-area-inset-bottom));
+    background: linear-gradient(to top, var(--stage-veil-solid) 70%, transparent);
+  }
+
+  .stage-info .si-actions .btn {
+    flex: 1 1 140px;
+    justify-content: center;
+  }
+}
+
+/* Celular deitado (pouca altura): lado a lado de novo, livro menor */
+@media (max-height: 520px) and (min-width: 560px) {
+  .stage-layout {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: none;
+    align-content: center;
+    justify-items: stretch;
+    gap: 72px;
+    padding: 16px 48px 16px 72px;
+  }
+
+  .stage-slot {
+    width: calc(76vh * 2 / 3);
+    width: calc(76dvh * 2 / 3);
+  }
+
+  .stage-counter {
+    display: none;
+  }
+
+  .stage-nav {
+    top: calc(50% - 22px);
+  }
+
+  .stage-nav.is-prev { left: -58px; }
+  .stage-nav.is-next { right: auto; left: calc(100% + 14px); }
+
+  .stage-info {
+    height: auto;
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+    text-align: left;
+  }
+
+  .stage-info .shelf-info {
+    align-items: flex-start;
+  }
+
+  .stage-info .si-actions {
+    position: static;
+    justify-content: flex-start;
+    background: none;
+  }
+}
+
+/* ---------- Estante: tamanhos de tela ---------- */
 @media (max-width: 768px) {
   :root {
-    --shelf-h: 250px;
+    --shelf-h: 240px;
     --spine-scale: 0.88;
   }
 
@@ -915,50 +1485,31 @@
     cursor: auto;
   }
 
-  .stage-layout {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto;
-    align-content: center;
-    justify-items: center;
-    gap: 40px;
-    padding: 64px 20px calc(24px + env(safe-area-inset-bottom));
+  .shelf-panel {
+    padding: 16px;
   }
 
-  .stage-slot {
-    width: min(58vw, calc(44vh * 2 / 3), 260px);
+  .shelf-panel .si-title {
+    font-size: 1.15rem;
   }
 
-  .stage-info {
-    align-items: center;
+  .shelf-panel .si-actions {
     width: 100%;
-    max-width: 420px;
-    text-align: center;
   }
 
-  .stage-title {
-    font-size: var(--fs-xl);
-  }
-
-  .stage-actions {
-    justify-content: center;
-    width: 100%;
-    margin-top: 10px;
-  }
-
-  .stage-actions .btn {
-    flex: 1 1 160px;
+  .shelf-panel .si-actions .btn {
+    flex: 1 1 140px;
     justify-content: center;
   }
 }
 
 @media (max-width: 480px) {
   :root {
-    --shelf-h: 228px;
+    --shelf-h: 220px;
     --spine-scale: 0.8;
   }
 
-  .view-toggle span,
-  .stage-long {
+  .view-toggle span {
     display: none;
   }
 
@@ -977,12 +1528,60 @@
   }
 }
 
-@media (max-height: 560px) and (min-width: 600px) {
-  .stage-slot {
-    width: min(calc(74vh * 2 / 3), 240px);
+@media (max-height: 640px) and (min-width: 769px) {
+  :root {
+    --shelf-h: 230px;
   }
+}
 
-  .stage-layout {
-    padding: 24px 48px;
-  }
+/* ---------- Formulário: foto da lombada ---------- */
+.spine-field {
+  margin-top: 4px;
+}
+
+.spine-picker {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.spine-preview {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 56px;
+  height: 168px;
+  overflow: hidden;
+  border: 1px dashed var(--border-input);
+  border-radius: 6px;
+  background: var(--bg-inset);
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  text-align: center;
+  transition: opacity 0.2s ease;
+}
+
+.spine-preview:has(img) {
+  border-style: solid;
+}
+
+.spine-preview.is-busy {
+  opacity: 0.5;
+}
+
+.spine-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.spine-picker-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.spine-picker-side .field-hint {
+  margin: 0;
 }
