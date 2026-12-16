@@ -33,6 +33,13 @@ Minha biblioteca virtual pessoal. O Hibook é um projeto meu, que eu desenvolvo 
   - Ordenação **Cor da lombada**: organiza os livros num degradê pelo círculo cromático (vale também para a grade).
   - **Compartilhar**: gera uma imagem da estante (paisagem ou formato stories) para baixar ou enviar pelo menu do aparelho. É feita no navegador, sem link público e sem mudança no banco.
 - **Adicionar livro:** busca por título, autor ou ISBN, com dados e capa preenchidos automaticamente. Também dá para cadastrar manualmente; sem imagem, o Hibook gera uma capa com o título.
+- **Código de barras:** em **Adicionar livro**, o botão **Ler código de barras** abre a câmera, lê o ISBN da contracapa e já busca a edição. Funciona no iPhone (Safari) e no Android. Sem câmera, dá para tirar uma foto do código.
+  - Usa o `BarcodeDetector` do navegador quando existe; no Safari, que não tem, usa o [ZXing](https://github.com/Sec-ant/zxing-wasm) em WebAssembly, hospedado no próprio site (`public/vendor/zxing`, licença MIT) e baixado só quando o leitor é aberto.
+- **Importar biblioteca** (Configurações › Importar biblioteca, ou em Adicionar livro): traz os livros de um arquivo CSV.
+  - **Goodreads:** o arquivo de *My Books › Import and export › Export Library*. Vêm situação (lido, lendo, quero ler), nota, data de leitura, resenha, favoritos e as estantes personalizadas, que viram listas.
+  - **Skoob ou planilha:** o Skoob não tem exportação oficial, então a estante vem por uma planilha salva em CSV, com a coluna **Título** e, se tiver, Autor, ISBN, Editora, Ano, Páginas, Situação (Lido, Lendo, Relendo, Quero ler, Abandonei), Nota, Data de leitura, Resenha, Favorito e Listas. Aceita vírgula ou ponto e vírgula e arquivos do Excel (Windows-1252).
+  - Antes de importar, mostra o que é novo e o que já está na estante (mesmo ISBN ou mesmo título sem ISBN); os repetidos são ignorados, então dá para importar o mesmo arquivo de novo.
+  - Com ISBN, completa capa, sinopse e categorias pela mesma busca do cadastro; sem capa, o Hibook gera uma com o título. Livros lidos guardam a data do arquivo (não a de hoje).
 - **Situação de leitura:** quero ler, lendo, lido ou abandonado, com datas de início e fim.
 - **Favoritos, avaliação e resenha pessoal** em cada livro.
 - **Progresso de leitura** por página, com barra na capa.
@@ -61,6 +68,7 @@ hibook/
 │   ├── css/                 # variables.css (tokens), hibook.css (identidade) e demais estilos
 │   ├── fonts/               # Outfit e Inter (licença OFL)
 │   ├── img/                 # Favicon e ícones
+│   ├── vendor/              # Bibliotecas de terceiros (leitor de código de barras ZXing)
 │   └── js/
 │       ├── config/          # Cliente Supabase (env.js é gerado e não vai para o Git)
 │       ├── services/        # Acesso a dados (livros, listas, notas, tema...)

@@ -57,7 +57,7 @@ function enableArrowKeys(group) {
 
 export const settingsView = {
   // user: usuário logado (mostra o e-mail). onLogout(): sair da conta.
-  render(container, { user, onLogout, refreshIcons = () => {} }) {
+  render(container, { user, onLogout, onImport = null, refreshIcons = () => {} }) {
     startThemeSync();
 
     const page = el('div', 'settings');
@@ -154,7 +154,20 @@ export const settingsView = {
     row.append(who, logout);
     account.appendChild(row);
 
-    page.append(appearance, account);
+    // --- Importar biblioteca ---
+    const importCard = el('section', 'settings-card');
+    importCard.setAttribute('aria-labelledby', 'settings-import');
+    const h3c = el('h3', 'settings-title', 'Importar biblioteca');
+    h3c.id = 'settings-import';
+    const importRow = el('div', 'settings-row');
+    const importBtn = el('button', 'btn btn-outline');
+    importBtn.type = 'button';
+    importBtn.append(icon('file-up'), el('span', '', 'Importar'));
+    importBtn.addEventListener('click', () => onImport?.());
+    importRow.append(el('p', 'settings-text', 'Traga seus livros do Goodreads ou do Skoob (arquivo CSV). Os que já estão na estante são ignorados.'), importBtn);
+    importCard.append(h3c, importRow);
+
+    page.append(appearance, ...(onImport ? [importCard] : []), account);
     container.replaceChildren(page);
 
     paintThemes();

@@ -818,6 +818,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (searchView) {
         searchView.render(contentArea, {
           owned: ownedIndex(),
+          onImport: () => openView('import'),
           onManual: (back) => openForm(null, back),
           onSelect: (edition, back) => openForm(edition, back)
         });
@@ -828,6 +829,43 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch (error) {
       console.error('Erro ao abrir "Adicionar livro":', error);
       showMessage('alert-circle', 'Erro ao abrir o formulário', error?.message || 'Veja o console (F12).');
+    }
+  }
+
+  // Importar biblioteca (Goodreads / Skoob). Carrega livros e listas atuais para ignorar duplicados.
+  async function showImport() {
+    const token = beginView();
+
+    lastView = { type: 'import' };
+    selectedListId = null;
+    setTitle('Importar biblioteca');
+    markActiveList();
+    showMessage('loader', 'Carregando...', 'Conferindo a sua estante.');
+
+    try {
+      const [{ importView }, books] = await Promise.all([
+        import('./js/views/import_view.js'),
+        bookService.getBooks(),
+        listsCache.length === 0 ? loadSidebarLists() : null
+      ]);
+
+      if (token !== viewToken) return;
+
+      importView.render(contentArea, {
+        books,
+        lists: listsCache,
+        refreshIcons,
+        onImported: async () => {
+          booksCache = null;
+          await loadSidebarLists();
+        },
+        onDone: () => openView('gallery'),
+        onRestart: () => openView('import')
+      });
+    } catch (error) {
+      console.error('Erro ao abrir a importação:', error);
+      if (token !== viewToken) return;
+      showMessage('alert-circle', 'Não foi possível abrir a importação', getErrorMessage(error));
     }
   }
 
@@ -847,6 +885,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       settingsView.render(contentArea, {
         user: currentUser,
         onLogout: () => authService?.signOut().catch((error) => console.error('Erro ao sair:', error)),
+        onImport: () => openView('import'),
         refreshIcons
       });
     } catch (error) {
@@ -875,6 +914,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const VIEWS = {
     gallery: showGallery,
     'create-book': showCreateBook,
+    import: showImport,
     settings: showSettings
   };
 
