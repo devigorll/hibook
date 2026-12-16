@@ -61,3 +61,19 @@ test('sem saltos: nenhum quadro se afasta demais do anterior', () => {
   assert.equal(frames.box.length, frames.front.length);
   assert.ok(frames.box.length >= 60);
 });
+
+test('livro deitado: parte girado 90° e chega reto, sem saltos no giro', () => {
+  const lying = { ...from, rz: -90 };
+  for (const direction of ['open', 'close']) {
+    const total = direction === 'open' ? OPEN_MS : CLOSE_MS;
+    let prev = null;
+    for (let ms = 0; ms <= total; ms += 16) {
+      const s = flightState(channelsAt(ms / 1000, direction), lying, to, dims);
+      if (prev) assert.ok(Math.abs(s.rz - prev.rz) < 6, `${direction} ${ms}ms: rz`);
+      prev = s;
+    }
+  }
+  assert.equal(flightState(channelsAt(0, 'open'), lying, to, dims).rz, -90);
+  assert.ok(Math.abs(flightState(channelsAt(OPEN_MS / 1000, 'open'), lying, to, dims).rz) < 0.1);
+  assert.ok(Math.abs(flightState(channelsAt(CLOSE_MS / 1000, 'close'), lying, to, dims).rz + 90) < 0.1);
+});

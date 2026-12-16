@@ -16,6 +16,7 @@ import {
   paint,
   paletteFor,
   addSpinePhoto,
+  addWear,
   prefetchCover
 } from './shelf_spine.js';
 import { flightFrames, flightState, channelsAt, transformOf, restingTransform, swapFrames, OPEN_MS, CLOSE_MS } from './shelf_motion.js';
@@ -25,6 +26,17 @@ const PERSPECTIVE = 1700;
 // Espera a capa decodificar (no máximo `ms`), para ela não "piscar" no meio do giro.
 function settle(promise, ms) {
   return Promise.race([promise || Promise.resolve(), new Promise((resolve) => setTimeout(resolve, ms))]);
+}
+
+// Os vizinhos em pé se apoiam no vão deixado pelo livro (pilhas e livros deitados não se mexem).
+const standing = (node) => node?.classList.contains('spine') && !node.classList.contains('is-lying');
+
+function leanNeighbors(spine, out) {
+  if (!standing(spine)) return;
+  const before = spine.previousElementSibling;
+  const after = spine.nextElementSibling;
+  if (standing(before)) before.classList.toggle('lean-right', out);
+  if (standing(after)) after.classList.toggle('lean-left', out);
 }
 
 function buildBook(book, spine) {
@@ -63,6 +75,7 @@ function buildBook(book, spine) {
 
   const spineFace = face('spine');
   spineFace.append(spineLabel(book));
+  addWear(spineFace, book);
   addSpinePhoto(spineFace, book, { eager: true });
   const spineShade = el('span', 'b3-shade');
   spineFace.append(spineShade);
@@ -177,8 +190,11 @@ export function openStage({ books, index, shelf }) {
     const width = body.offsetWidth || rect.width;
     const s0 = height / H;
 
+    // Livro deitado numa pilha: parte girado 90° no plano da tela e se endireita no caminho.
+    const rz = spine.classList.contains('is-lying') ? -90 : 0;
+
     return {
-      from: { x: rect.left + rect.width / 2 - W / 2, y: rect.top + rect.height / 2 - H / 2, s: s0, h: height },
+      from: { x: rect.left + rect.width / 2 - W / 2, y: rect.top + rect.height / 2 - H / 2, s: s0, h: rz ? width : height, rz },
       T: width / s0,
       font: parseFloat(getComputedStyle(spine.querySelector('.spine-title')).fontSize) || 12,
       s0
@@ -210,8 +226,7 @@ export function openStage({ books, index, shelf }) {
     const spine = shelf.spineAt(i);
     if (!spine) return;
     spine.classList.toggle('is-out', out);
-    spine.previousElementSibling?.classList.toggle('lean-right', out);
-    spine.nextElementSibling?.classList.toggle('lean-left', out);
+    leanNeighbors(spine, out);
   };
 
   // ---------- Abrir ----------
@@ -474,8 +489,7 @@ export function openStage({ books, index, shelf }) {
 
     // A lombada pode ter saído da vista (troca de livros): a estante rola até ela antes da volta.
     shelf.reveal(current);
-    spine.previousElementSibling?.classList.remove('lean-right');
-    spine.nextElementSibling?.classList.remove('lean-left');
+    leanNeighbors(spine, false);
 
     const start = measureSpine(spine, dims.W, dims.H);
     const frames = flightFrames('close', start.from, to, dims);

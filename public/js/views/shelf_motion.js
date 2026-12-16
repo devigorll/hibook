@@ -57,7 +57,7 @@ export function channelsAt(t, direction = 'open') {
 }
 
 // Posição do livro para um conjunto de progressos.
-// from: { x, y, s, h } (sobre a lombada) · to: { x, y } (vaga de destaque) · dims: { W, H, T }
+// from: { x, y, s, h, rz? } (sobre a lombada; rz = -90 para um livro deitado) · to: { x, y } (vaga de destaque) · dims: { W, H, T }
 export function flightState(c, from, to, dims) {
   const s = lerp(from.s, 1, c.grow);
   const ry = 90 * (1 - c.turn);
@@ -68,11 +68,15 @@ export function flightState(c, from, to, dims) {
   const out = 4 * a * (1 - a) * Math.min(160, dims.W * 0.55);
   const lift = c.pull * (1 - c.move) * Math.min(32, from.h * 0.12);
 
+  // Livro deitado: endireita junto com a saída da estante, antes de terminar o giro.
+  const rz = (from.rz || 0) * (1 - (0.35 * c.pull + 0.65 * c.move));
+
   return {
     x: lerp(from.x, to.x, c.move),
     y: lerp(from.y, to.y, c.move) - lift,
     z: -faceDepth + out,
     ry,
+    rz,
     rx: -6 * c.pull * (1 - c.move) + 2.5 * Math.sin(Math.PI * c.turn),
     s,
     front: 0.82 * (1 - c.turn) ** 1.6,
@@ -80,8 +84,8 @@ export function flightState(c, from, to, dims) {
   };
 }
 
-export function transformOf({ x, y, z, ry, rx, s }) {
-  return `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, ${z.toFixed(2)}px) rotateY(${ry.toFixed(3)}deg) rotateX(${rx.toFixed(3)}deg) scale(${s.toFixed(4)})`;
+export function transformOf({ x, y, z, ry, rx, s, rz = 0 }) {
+  return `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, ${z.toFixed(2)}px) rotateZ(${rz.toFixed(3)}deg) rotateY(${ry.toFixed(3)}deg) rotateX(${rx.toFixed(3)}deg) scale(${s.toFixed(4)})`;
 }
 
 // Quadros para a Web Animations API (um a cada ~16 ms).

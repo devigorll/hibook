@@ -5,6 +5,8 @@ import { galleryView, createCover } from './gallery_view.js';
 import { shelfView } from './shelf_view.js';
 import { effectiveStatus, authorsText, normalizeText } from './book_meta.js';
 import { calculateProgress } from './progress_view.js';
+import { cachedPalette, spinePalette, colorSortKey, compareColorKeys } from './spine_color.js';
+import { bookSeed } from './shelf_spine.js';
 
 const PREFS_KEY = 'hibook-library-prefs';
 
@@ -22,7 +24,8 @@ const SORTS = [
   { value: 'title', label: 'Título (A–Z)' },
   { value: 'author', label: 'Autor (A–Z)' },
   { value: 'rating', label: 'Melhor avaliados' },
-  { value: 'progress', label: 'Progresso de leitura' }
+  { value: 'progress', label: 'Progresso de leitura' },
+  { value: 'color', label: 'Cor da lombada' }
 ];
 
 // Modos de visualização: grade de capas (padrão) ou Modo Estante (lombadas).
@@ -71,6 +74,17 @@ function sortBooks(books, sort) {
           calculateProgress(b.current_page, b.pages_count).fraction -
             calculateProgress(a.current_page, a.pages_count).fraction || byTitle(a, b)
       );
+    case 'color': {
+      // Degradê pela cor da lombada (a mesma tirada da capa). Livros cuja cor ainda
+      // não foi lida ficam no fim até a leitura terminar.
+      const keys = new Map(
+        list.map((book) => {
+          const palette = cachedPalette(book, bookSeed(book));
+          return [book, palette ? colorSortKey(palette.bg) : [3, 0, 0]];
+        })
+      );
+      return list.sort((a, b) => compareColorKeys(keys.get(a), keys.get(b)) || byTitle(a, b));
+    }
     default:
       return list; // já vem do banco do mais recente para o mais antigo
   }
@@ -270,6 +284,22 @@ export const libraryView = {
       }, 120);
     });
 
+    // Ordenar por cor precisa da cor de todas as capas. As que faltam são lidas uma vez
+    // (ficam guardadas no navegador) e a lista é redesenhada quando terminam.
+    let colorJob = null;
+
+    const ensureColors = (list) => {
+      const missing = list.filter((book) => !cachedPalette(book, bookSeed(book)));
+      if (!missing.length || colorJob) return Boolean(colorJob);
+
+      colorJob = Promise.allSettled(missing.map((book) => spinePalette(book, bookSeed(book)))).then(() => {
+        colorJob = null;
+        if (prefs.sort === 'color' && page.isConnected) draw();
+      });
+
+      return true;
+    };
+
     function draw({ switching = false } = {}) {
       viewButtons.forEach((button) => {
         const active = button.dataset.value === prefs.view;
@@ -285,9 +315,15 @@ export const libraryView = {
         button.setAttribute('aria-checked', String(active));
       });
 
-      const visible = sortBooks(books.filter((book) => matches(book, prefs.filter, query)), prefs.sort);
+      const matching = books.filter((book) => matches(book, prefs.filter, query));
+      const visible = sortBooks(matching, prefs.sort);
       const filtered = prefs.filter !== 'all' || query;
-      result.textContent = filtered ? plural(visible.length, 'livro encontrado', 'livros encontrados') : '';
+      const loadingColors = prefs.sort === 'color' && ensureColors(matching);
+      result.textContent = loadingColors
+        ? 'Lendo as cores das capas para organizar…'
+        : filtered
+          ? plural(visible.length, 'livro encontrado', 'livros encontrados')
+          : '';
 
       if (visible.length === 0) {
         galleryView.renderEmpty(gridHost, {

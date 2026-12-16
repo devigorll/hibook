@@ -334,3 +334,26 @@ export async function spinePalette(book, seed) {
   const colors = await coverColors(book.cover_url);
   return colors ? harmonize(colors, seed) : fallbackPalette(book.title, seed);
 }
+
+// ---------- Ordenar por cor ----------
+
+// Chave de ordenação de uma cor "rgb(r g b)": as cores vivas seguem o círculo cromático
+// (vermelho → laranja → amarelo → verde → azul → roxo) e os tons neutros vão para o fim,
+// do mais claro ao mais escuro. O resultado é um degradê ao longo da estante.
+export function colorSortKey(css) {
+  const rgb = String(css ?? '').match(/\d+(\.\d+)?/g)?.slice(0, 3).map(Number);
+  if (!rgb || rgb.length < 3) return [2, 0, 0];
+
+  const [h, s, l] = rgbToHsl(rgb);
+
+  if (s < 0.14 || l < 0.1 || l > 0.92) {
+    return [1, 1 - l, 0];
+  }
+
+  // começa um pouco antes do vermelho puro, para os vermelhos-rosados não irem para o fim
+  return [0, (h + 18) % 360, 1 - l];
+}
+
+export function compareColorKeys(a, b) {
+  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+}
