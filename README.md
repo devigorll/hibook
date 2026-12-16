@@ -98,6 +98,17 @@ Requisitos: Node 18 ou superior e um projeto no Supabase.
 
 Variáveis opcionais, usadas pelas funções da pasta `api/`: `GOOGLE_BOOKS_API_KEY`, `YOUTUBE_API_KEY`, `BRAVE_SEARCH_API_KEY` e `CONTACT_EMAIL`.
 
+## Usar como app no celular
+
+O Hibook pode ser instalado como app (PWA), com ícone, tela de abertura e funcionamento sem internet.
+
+- **iPhone:** abra o site no Safari, toque em **Compartilhar** e depois em **Adicionar à Tela de Início**.
+- **Android:** no Chrome, menu **⋮** e **Instalar app**.
+
+Sem internet, o app abre e mostra a estante, as listas e as capas da última vez que você usou com conexão. Alterações (cadastrar, editar, avaliar) precisam de internet.
+
+Como funciona: `public/sw.js` (service worker) guarda os arquivos do app e as leituras do Supabase; o login nunca passa pelo cache, e os dados guardados são apagados ao sair da conta. A lista de arquivos é gerada no build (`scripts/generate-sw-manifest.mjs`). Ícones e telas de abertura são gerados por `scripts/pwa-images.mjs`.
+
 ## Banco de dados
 
 As migrações ficam em `supabase/migrations/` e devem ser aplicadas em ordem, no **SQL Editor** do Supabase:
