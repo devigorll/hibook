@@ -36,6 +36,7 @@ Minha biblioteca virtual pessoal. O Hibook é um projeto meu, que eu desenvolvo 
 - **Situação de leitura:** quero ler, lendo, lido ou abandonado, com datas de início e fim.
 - **Favoritos, avaliação e resenha pessoal** em cada livro.
 - **Progresso de leitura** por página, com barra na capa.
+- **Citações favoritas:** guarde trechos marcantes de cada livro, com a página (aba **Citações** nos detalhes do livro; a página atual da leitura já vem sugerida). A tela **Citações** do menu reúne as de todos os livros, com busca por trecho, livro ou autor, e um botão para copiar a citação já com a fonte.
 - **Anotações** por livro e referências externas (Wikipédia, vídeos e resenhas).
 - **Listas personalizadas** no menu lateral:
   - cada lista abre e fecha com uma seta e mostra os livros dela;

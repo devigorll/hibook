@@ -29,6 +29,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   let libraryView = null;
   let bookDetailsView = null;
   let noteService = null;
+  let quoteService = null;
   let showToast = null;
   let renderSidebarLists = null;
   let modulesReady = false;
@@ -477,7 +478,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  function openBookDetails(book) {
+  function openBookDetails(book, { initialTab } = {}) {
     if (!bookDetailsView || !bookService) {
       noticeUnavailable('os detalhes');
       return;
@@ -503,6 +504,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             remove: (note) => noteService.deleteNote(note.id)
           }
         : null,
+      quotesApi: quoteService
+        ? {
+            list: (targetBook) => quoteService.getQuotes(targetBook.id),
+            create: (targetBook, data) => quoteService.createQuote(targetBook, data),
+            update: (targetBook, quote, data) => quoteService.updateQuote(targetBook, quote, data),
+            remove: (quote) => quoteService.deleteQuote(quote.id)
+          }
+        : null,
+      initialTab,
       confirmDelete: modalView ? (dialogOptions) => modalView.confirm(dialogOptions) : null,
       onEdit: showEditBook,
       onDelete: deleteBook,
@@ -512,16 +522,22 @@ document.addEventListener('DOMContentLoaded', async () => {
           sidebarListsApi?.invalidate();
           if (lastView.type === 'gallery' || lastView.type === 'list') {
             refreshCurrentView();
+          } else if (lastView.type === 'quotes') {
+            quotesPage?.reload();
           }
         }
       }
     });
   }
 
-  // Redesenha a tela em que o usuário estava (estante geral ou uma lista).
+  // Redesenha a tela em que o usuário estava (estante geral, uma lista ou citações).
   function refreshCurrentView() {
     if (lastView.type === 'list' && listsCache.some((list) => list.id === lastView.listId)) {
       return showList(lastView.listId);
+    }
+
+    if (lastView.type === 'quotes') {
+      return openView('quotes');
     }
 
     return openView('gallery');
@@ -831,6 +847,57 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  // Citações favoritas de todos os livros.
+  let quotesPage = null;
+
+  async function showQuotes() {
+    const token = beginView();
+
+    lastView = { type: 'quotes' };
+    selectedListId = null;
+    quotesPage = null;
+    setTitle('Citações');
+    markActiveList();
+
+    if (!quoteService) {
+      showUnavailable('as citações', 'js/services/quote_service.js');
+      return;
+    }
+
+    try {
+      const { quotesView } = await import('./js/views/quotes_view.js');
+
+      if (token !== viewToken) return;
+
+      quotesPage = quotesView.renderPage(contentArea, {
+        api: {
+          listAll: () => quoteService.getAllQuotes(),
+          remove: (quote) => quoteService.deleteQuote(quote.id)
+        },
+        confirmDelete: modalView ? (dialogOptions) => modalView.confirm(dialogOptions) : null,
+        onAddBook: () => openView('gallery'),
+        onOpenBook: async (bookId) => {
+          try {
+            const books = await bookService.getBooks();
+            const book = books.find((candidate) => candidate.id === bookId);
+
+            if (book) {
+              openBookDetails(book, { initialTab: 'quotes' });
+            } else {
+              showNotice('Não foi possível encontrar este livro.');
+            }
+          } catch (error) {
+            showNotice(getErrorMessage(error));
+          }
+        }
+      });
+      refreshIcons();
+    } catch (error) {
+      console.error('Erro ao abrir citações:', error);
+      showUnavailable('as citações', 'js/views/quotes_view.js');
+    }
+  }
+
   async function showSettings() {
     const token = beginView();
 
@@ -875,6 +942,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const VIEWS = {
     gallery: showGallery,
     'create-book': showCreateBook,
+    quotes: showQuotes,
     settings: showSettings
   };
 
@@ -1062,6 +1130,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     listService,
     bookService,
     noteService,
+    quoteService,
     authService,
     formView,
     authView,
@@ -1075,6 +1144,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     loadModule('./js/services/list_service.js', 'listService'),
     loadModule('./js/services/book_service.js', 'bookService'),
     loadModule('./js/services/note_service.js', 'noteService'),
+    loadModule('./js/services/quote_service.js', 'quoteService'),
     loadModule('./js/services/auth_service.js', 'authService'),
     loadModule('./js/views/form_view.js', 'formView'),
     loadModule('./js/views/auth_view.js', 'authView'),
