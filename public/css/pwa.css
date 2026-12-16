@@ -1,0 +1,49 @@
+/* ==========================================================
+   APP INSTALÁVEL (PWA)
+========================================================== */
+
+/* Aviso de "sem internet" (js/pwa.js) */
+.offline-banner {
+  position: fixed;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 300;
+  width: max-content;
+  max-width: min(92vw, 460px);
+  padding: 10px 16px;
+  transform: translateX(-50%);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  color: var(--text-strong);
+  font-size: 0.85rem;
+  line-height: 1.4;
+  text-align: center;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+  pointer-events: none;
+}
+
+.offline-banner[hidden] {
+  display: none;
+}
+
+/* No celular, fica acima da barra de navegação inferior */
+@media (max-width: 768px) {
+  .offline-banner {
+    bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+}
+
+/* App aberto pela tela de início: sem seleção acidental de texto da interface ao tocar e segurar */
+@media (display-mode: standalone) {
+  .sidebar,
+  .bottom-nav,
+  .main-header {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  body {
+    overscroll-behavior-y: none;
+  }
+}

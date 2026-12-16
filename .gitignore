@@ -20,3 +20,6 @@ public/js/config/env.js
 .vercel/
 .vercel
 .env*
+
+# Gerado por "npm run build" (lista de arquivos do service worker)
+public/sw-precache.js
